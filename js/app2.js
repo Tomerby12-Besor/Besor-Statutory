@@ -143,6 +143,7 @@ async function run(){
   }catch(e){console.warn(e)}
   if($('lu').checked){setStatus('שולף ייעודי קרקע בחפיפה…');prog(85);try{await landUses(p)}catch(e){console.warn(e);toast('לא ניתן היה לשלוף ייעודי קרקע')}}
   rankStrength();drawPlans();render();prog(null);
+  if($('lu').checked&&!focusOn&&!map.hasLayer(LU)){LU.addTo(map);$('luOn').checked=true;refreshLU()}
   $('lgCard').hidden=false;
   areaCells=null;fillCmpSelect();
   const c=k=>plans.filter(x=>k==='nat'?x.nat:(!x.nat&&x.cat===k)).length;
