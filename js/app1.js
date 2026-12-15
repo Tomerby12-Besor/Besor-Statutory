@@ -40,8 +40,9 @@ setTimeout(()=>map.invalidateSize(),300);
 map.createPane('lu').style.zIndex=350;map.createPane('ex').style.zIndex=360;
 /* land-use layer rendered by XPLAN's own server (official symbology) */
 const LU=L.imageOverlay('data:image/gif;base64,R0lGODlhAQABAAAAACw=',map.getBounds(),{pane:'lu',opacity:.6,interactive:false});
+let LUSRC={u:SVC,l:'show:4'};
 function refreshLU(){if(!map.hasLayer(LU))return;const b=map.getBounds(),s=map.getSize(),P=L.CRS.EPSG3857;const sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
- LU.setUrl(SVC+'export?'+new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:'show:4',dpi:96,f:'image'}));LU.setBounds(b)}
+ LU.setUrl(LUSRC.u+'export?'+new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:LUSRC.l,dpi:96,f:'image'}));LU.setBounds(b)}
 map.on('moveend zoomend resize overlayadd',refreshLU);
 const plansLayer=L.featureGroup().addTo(map), bndLayer=L.featureGroup().addTo(map), drawn=new L.FeatureGroup().addTo(map);
 const lc=L.control.layers(null,{'ייעודי קרקע (XPLAN)':LU,'תכניות בתחום':plansLayer,'גבול התכנית':bndLayer},{position:'topleft'}).addTo(map);
