@@ -106,8 +106,8 @@ async function refreshParcels(){clearTimeout(parTimer);parTimer=setTimeout(async
    if(lbl){try{const pt=turf.pointOnFeature(Fe(g)).geometry.coordinates;L.marker([pt[1],pt[0]],{pane:'ex',interactive:false,icon:L.divIcon({className:'parcel-lbl',html:`${a.GUSH_NUM}/${a.PARCEL}`,iconSize:[70,14]})}).addTo(parLayer)}catch(e){}}})
  }catch(e){console.warn(e);toast('לא ניתן היה לשלוף גושים וחלקות')}},350)}
 map.on('moveend',()=>{if(map.hasLayer(parLayer))refreshParcels()});
-async function fetchParcelsITM(geomStr){const out=[];
- for(let off=0;off<20000;off+=2000){const j=await ags(PARCEL_URL,{geometry:geomStr,geometryType:'esriGeometryPolygon',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',outFields:'GUSH_NUM,GUSH_SUFFI,PARCEL,LEGAL_AREA,STATUS_TEX,LOCALITY_N',returnGeometry:true,outSR:2039,geometryPrecision:2,orderByFields:'OBJECTID',resultOffset:off,resultRecordCount:2000});
+async function fetchParcelsITM(geomStr,extra={}){const out=[];
+ for(let off=0;off<20000;off+=2000){const j=await ags(PARCEL_URL,{...extra,geometry:geomStr,geometryType:'esriGeometryPolygon',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',outFields:'GUSH_NUM,GUSH_SUFFI,PARCEL,LEGAL_AREA,STATUS_TEX,LOCALITY_N',returnGeometry:true,outSR:2039,geometryPrecision:2,orderByFields:'OBJECTID',resultOffset:off,resultRecordCount:2000});
   (j.features||[]).forEach(f=>{if(f.geometry)out.push({type:'Feature',properties:f.attributes,geometry:esriToGeo(f.geometry,c=>c)})});
   if(!j.exceededTransferLimit)break}
  return out}

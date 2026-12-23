@@ -303,7 +303,14 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
       <button class="sec exp" id="doc" disabled>טבלאות לנספח (Word)</button>
       <button class="sec exp" id="gj" disabled>GeoJSON</button>
       <button class="exp" id="pro" disabled style="flex-basis:100%">חבילה ל-ArcGIS Pro (Shapefile + סימבולוגיה)</button>
+      <button class="exp" id="dxf" disabled style="flex-basis:100%">קובץ DXF ל-AutoCAD / Civil 3D</button>
     </div>
+    <div class="row" style="flex-wrap:wrap;max-width:760px;margin-top:6px;align-items:center">
+      <label style="font-weight:400"><input type="checkbox" id="dxLu" checked> ייעודי קרקע ב-DXF</label>
+      <label style="font-weight:400"><input type="checkbox" id="dxPar" checked> גושים וחלקות ב-DXF</label>
+      <label style="font-weight:400">גודל טקסט לפי קנה מידה <select id="dxSc" style="width:auto"><option value="500">1:500</option><option value="1250">1:1,250</option><option value="2500" selected>1:2,500</option><option value="5000">1:5,000</option><option value="10000">1:10,000</option></select></label>
+    </div>
+    <div class="hint">קובץ ה-DXF ברשת ישראל החדשה (ITM), במטרים, עם שכבה לכל סוג מידע ולכל ייעוד. ייעודים של תכניות שאינן מאושרות ושל התכנית שלכם נמצאים בקובץ בשכבות כבויות. לקבלת DWG: פתחו ב-AutoCAD ובחרו Save As.</div>
     <div class="hint">קובץ ה-Word בנוי במבנה הנספחים הסטטוטוריים. חבילת ArcGIS Pro כוללת Shapefiles ב-ITM של הגבול, הקווים הכחולים וייעודי הקרקע, קובצי סימבולוגיה (lyrx) בצבעי XPLAN, טבלת Excel והוראות.</div>
     <h2 style="margin-top:16px">מקורות ומגבלות</h2>
     <div class="hint">• קווים כחולים וייעודי קרקע של תכניות מקוונות: XPLAN, מנהל התכנון.<br>• תמ"א / תמ"מ / תת"ל: מפות המפתח וקומפילציות של מנהל התכנון.<br>• גושים וחלקות: שכבת החלקות הארצית של המרכז למיפוי ישראל, כפי שמפורסמת ב-ArcGIS Online.<br>• <b>תכניות ישנות שאינן מקוונות לא קיימות בשירותי XPLAN</b>, ויש להשלים אותן ידנית.</div>
@@ -327,8 +334,9 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
 <script src="js/app2.js?v=9728bb2"></script>
 <script src="js/app3.js?v=9728bb2"></script>
 <script src="js/app4.js?v=9728bb2"></script>
-<script src="js/app5.js?v=9728bb2"></script>
+<script src="js/app5.js?v=20261223"></script>
 <script src="js/app6.js?v=9728bb2"></script>
+<script src="js/app7.js?v=20261223"></script>
 
 </body>
 </html>
