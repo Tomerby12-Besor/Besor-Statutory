@@ -97,7 +97,7 @@ function classify(a){
  const nat=/מתאר ארצית|מחוזית|לתשתית לאומית/.test(t)||/^(תמ"?א|תמ"?מ|תת"?ל)/.test(n);
  let cat;
  if(/נדח|דחיית|בוטל/.test(s))cat='rej';
- else if(st==='אישור')cat='ok';
+ else if(st==='אישור'||/פרסום אישור|התכנית אושרה/.test(s))cat='ok';
  else if(st==='מסמך מדיניות'||st==='אחר')cat='rej';
  else cat='proc';
  return {cat,nat}}
