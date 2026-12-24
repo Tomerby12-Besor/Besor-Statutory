@@ -257,8 +257,16 @@ let shKey='full',shPage=null,shBusy=false;
 const oldCover=()=>typeof OLD_COVER!=='undefined'&&OLD_COVER.find(({box:c})=>{const b=bndBox();return c[0]<=b[0]&&c[1]<=b[1]&&c[2]>=b[2]&&c[3]>=b[3]});
 const coverNote=key=>!['full','main','outline'].includes(key)?'':oldCover()?(oldCover().missing.length?` תכניות ישנות באזור שלא ניתן היה לקרוא, ואינן בתשריט: ${oldCover().missing.join(', ')}.`:''):' שימו לב: מאגר התכניות הישנות (שאינן ב-XPLAN) עוד לא הוכן לאזור הזה, ולכן ייתכן שחסרות תכניות בתשריט.';
 function shLock(on){shBusy=on;['shGo','shAll'].forEach(i=>$(i).disabled=on||!boundary);['shPdf','shPng'].forEach(i=>$(i).disabled=on||!shCanvas)}
+/* the approved and the proposed sheet share one form; each tab shows only its own choices */
+let shTab='sheet';
+function shMode(t){const was=shTab;shTab=t;const pr=t==='prop';
+ $('shTitle').textContent=pr?'תשריט מצב מוצע':'תשריט מצב מאושר';
+ $('shIntro').textContent=pr?'גבול התכנית על רקע גושים וחלקות, עם רשימת הגושים והחלקות שבתחומה. יש לבדוק את התשריט לפני הגשה.':'התכנית על רקע התכניות המפורטות ושאר תכניות הרקע. אפשר להפיק תשריט מלא, או כל רקע כתשריט נפרד (תמ"א 1, תכנית הגז ועוד). יש לבדוק את התשריט לפני הגשה.';
+ document.querySelectorAll('#shForm [data-m]').forEach(e=>e.style.display=e.dataset.m===t?'':'none');
+ $('shGo').textContent=pr?'צור תשריט מצב מוצע':'צור תשריט מצב מאושר';
+ if(was!==t&&!shBusy){shCanvas=null;shSet('');$('shPrev').innerHTML='<div class="hint">טענו גבול תכנית, מלאו את פרטי הכותרת ולחצו על "צור תשריט".</div>';shLock(false)}}
 async function shGenerate(){
- if(!boundary||shBusy)return;const key=$('shWhat').value;shCanvas=null;shLock(true);shProg(3);shSet('מוריד שכבות ומרכיב את התשריט…');
+ if(!boundary||shBusy)return;const key=shTab==='prop'?'prop':$('shWhat').value;shCanvas=null;shLock(true);shProg(3);shSet('מוריד שכבות ומרכיב את התשריט…');
  try{const C=await buildSheet(key,v=>shProg(5+90*v));shKey=key;shPage=sheetPage(key);
   const url=URL.createObjectURL(await new Promise((r,j)=>C.cv.toBlob(b=>b?r(b):j(new Error('הדפדפן לא הצליח ליצור תמונה בגודל הזה')),'image/png')));shCanvas=C.cv;
   const old=$('shPrev').querySelector('img');if(old)URL.revokeObjectURL(old.src);$('shPrev').innerHTML=`<a href="${url}" target="_blank" rel="noopener"><img alt="תצוגה מקדימה של התשריט" src="${url}"></a>`;
@@ -275,5 +283,5 @@ async function shAllPdf(){
   shSet(`${list.length-bad.length} תשריטים בקובץ ZIP.`+(bad.length?` נכשלו: ${bad.join(', ')}.`:'')+(warn.length?` שימו לב: ${[...new Set(warn)].join('; ')}.`:'')+coverNote('full'))}catch(e){console.error(e);shSet('שגיאה: '+e.message)}
  shProg(null);shLock(false)}
 
-window.__xplan={get state(){return {focusOn,plansLayer:map.hasLayer(plansLayer),LU:map.hasLayer(LU),overlays:[...focusOv.entries()].map(([n,o])=>[n,o.options.zIndex,o._url.includes(encodeURIComponent(`pl_number='${n}'`))])}},setBoundary,run,get plans(){return plans},get useJsonp(){return useJsonp},set useJsonp(v){useJsonp=v}};
+window.__xplan={get state(){return {focusOn,plansLayer:map.hasLayer(plansLayer),LU:map.hasLayer(LU),overlays:[...focusOv.entries()].map(([n,o])=>[n,o.options.zIndex,o.urlOf(map).includes(encodeURIComponent(n))])}},setBoundary,run,get plans(){return plans},get useJsonp(){return useJsonp},set useJsonp(v){useJsonp=v}};
 

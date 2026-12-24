@@ -147,7 +147,7 @@ async function run(){
   }catch(e){console.warn(e)}
   if($('lu').checked){setStatus('שולף ייעודי קרקע בחפיפה…');prog(85);try{await landUses(p)}catch(e){console.warn(e);toast('לא ניתן היה לשלוף ייעודי קרקע')}}
   oldPush();rankStrength();drawPlans();render();prog(null);
-  if($('lu').checked&&!focusOn&&!map.hasLayer(LU)){LU.addTo(map);$('luOn').checked=true;refreshLU()}
+  if($('lu').checked&&!focusOn&&!map.hasLayer(LU)){LU.addTo(map);$('luOn').checked=true}
   if($('lu').checked){try{const bb=L.geoJSON(boundary).getBounds(),a=toITM([bb.getWest(),bb.getSouth()]),b=toITM([bb.getEast(),bb.getNorth()]);const cj=await ags(4,{geometry:[a[0],a[1],b[0],b[1]].join(','),geometryType:'esriGeometryEnvelope',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',returnCountOnly:true});if(cj&&cj.count===0){luMissing=true;toast('XPLAN לא מחזיר כרגע ייעודי קרקע לאזור הזה.')}else luMissing=false}catch(e){}}
   $('lgCard').hidden=false;
   areaCells=null;fillCmpSelect();

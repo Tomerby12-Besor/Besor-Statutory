@@ -39,11 +39,25 @@ try{new ResizeObserver(()=>map.invalidateSize()).observe($('map'))}catch(e){}
 setTimeout(()=>map.invalidateSize(),300);
 map.createPane('lu').style.zIndex=350;map.createPane('ex').style.zIndex=360;
 /* land-use layer rendered by XPLAN's own server (official symbology) */
-const LU=L.imageOverlay('data:image/gif;base64,R0lGODlhAQABAAAAACw=',map.getBounds(),{pane:'lu',opacity:.6,interactive:false});
+/* A server picture of the current view. While a new one is on its way the previous picture stays exactly where it belongs
+   and zooms with the map; the two are swapped only once the new one has arrived. */
+const ViewImage=L.Layer.extend({
+ initialize(urlOf,o){this.urlOf=urlOf;L.setOptions(this,o)},
+ getEvents(){return {moveend:this.later,resize:this.later}},
+ onAdd(){this.refresh()},
+ onRemove(){clearTimeout(this.t);[this.cur,this.next].forEach(x=>x&&x.remove());this.cur=this.next=null},
+ later(){clearTimeout(this.t);this.t=setTimeout(()=>this.refresh(),200)},
+ refresh(){if(!this._map)return this;clearTimeout(this.t);if(this.next)this.next.remove();
+  const m=this._map,n=this.next=L.imageOverlay(this.urlOf(m),m.getBounds(),{...this.options,opacity:0});
+  n.once('load',()=>{if(this.next!==n)return;if(this.cur)this.cur.remove();this.cur=n;this.next=null;n.setOpacity(this.options.opacity)});
+  n.once('error',()=>{if(this.next===n){n.remove();this.next=null}});
+  n.addTo(m);return this},
+ setOpacity(v){this.options.opacity=v;if(this.cur)this.cur.setOpacity(v);return this}});
+const viewExport=(m,base,q)=>{const b=m.getBounds(),s=m.getSize(),P=L.CRS.EPSG3857,sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
+ return base+'export?'+new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,dpi:96,f:'image',...q})};
 let LUSRC={u:SVC,l:'show:4'};
-function refreshLU(){if(!map.hasLayer(LU))return;const b=map.getBounds(),s=map.getSize(),P=L.CRS.EPSG3857;const sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
- LU.setUrl(LUSRC.u+'export?'+new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:LUSRC.l,dpi:96,f:'image'}));LU.setBounds(b)}
-map.on('moveend zoomend resize overlayadd',refreshLU);
+const LU=new ViewImage(m=>viewExport(m,LUSRC.u,{layers:LUSRC.l}),{pane:'lu',opacity:.6,interactive:false});
+
 const plansLayer=L.featureGroup().addTo(map), natLayer=L.featureGroup().addTo(map), bndLayer=L.featureGroup().addTo(map), drawn=new L.FeatureGroup().addTo(map);
 const lc=L.control.layers(null,{'ייעודי קרקע (XPLAN)':LU,'תכניות בתחום':plansLayer,'ארציות ומחוזיות (מפות מפתח)':natLayer,'גבול התכנית':bndLayer},{position:'topleft'}).addTo(map);
 /* quick toolbar: basemap switch + land-use toggle + opacity */

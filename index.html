@@ -212,6 +212,7 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
     <button type="button" role="tab" data-t="cmp">השוואה מול התכנית שלי <span class="badge" id="cmpBadge" hidden></span></button>
     <button type="button" role="tab" data-t="exp">אומדן הפקעות</button>
     <button type="button" role="tab" data-t="sheet">תשריט מצב מאושר</button>
+    <button type="button" role="tab" data-t="prop">תשריט מצב מוצע</button>
     <button type="button" role="tab" data-t="export">ייצוא</button>
   </nav>
   <div class="tabp card" id="tab-list">
@@ -269,8 +270,8 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
    </div>
   </div>
   <div class="tabp card" id="tab-sheet" hidden>
-    <h2>תשריטים: מצב מאושר ומצב מוצע</h2>
-    <div class="hint" style="margin-top:0">בוחרים מה להפיק: תשריט מצב מאושר מלא, כל רקע כתשריט נפרד (תמ"א 1, תכנית הגז ועוד), או תשריט מצב מוצע על רקע גושים וחלקות. יש לבדוק את התשריט לפני הגשה.</div>
+    <h2 id="shTitle">תשריט מצב מאושר</h2>
+    <div class="hint" id="shIntro" style="margin-top:0"></div>
     <div class="shgrid" style="margin-top:12px">
       <form class="shform" id="shForm" onsubmit="return false">
         <fieldset><legend>גיליון כותרת</legend>
@@ -285,13 +286,13 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
           <label>לוגו של עורך התכנית <span class="hint">(רשות)</span></label><input type="file" id="shLogo2" accept="image/*">
         </fieldset>
         <fieldset><legend>מה להפיק</legend>
-          <label>תשריט</label><select id="shWhat"></select>
-          <div class="two"><div><label>גודל התשריט המלא</label><select id="shSize"><option value="STRIP" selected>רחב, 997×390 מ"מ</option><option>A0</option><option>A1</option><option>A2</option><option>A3</option></select></div>
+          <div data-m="sheet"><label for="shWhat">תשריט</label><select id="shWhat"></select></div>
+          <div class="two"><div data-m="sheet"><label>גודל התשריט המלא</label><select id="shSize"><option value="STRIP" selected>רחב, 997×390 מ"מ</option><option>A0</option><option>A1</option><option>A2</option><option>A3</option></select></div>
           <div><label>גודל תשריט בודד</label><select id="shSize1"><option>A1</option><option>A2</option><option selected>A3</option></select></div></div>
           <div class="two"><div><label>קנ"מ המפה הראשית</label><select id="shScale"><option value="auto">אוטומטי</option><option>2500</option><option>5000</option><option>8000</option><option>10000</option><option>12000</option><option>15000</option><option>20000</option><option>25000</option><option>50000</option><option>100000</option></select></div>
           <div><label>רקע המפה הראשית</label><select id="shBase"><option value="img">תצ"א</option><option value="topo">מפה טופוגרפית</option></select></div></div>
-          <label class="chk"><input type="checkbox" id="shStream" checked> להציג את הנחל במצב מוצע (לפי תמ"א 1)</label>
-          <label>רקעים בתשריט המלא</label><div id="shPanels"></div>
+          <label class="chk" data-m="prop"><input type="checkbox" id="shStream" checked> להציג את הנחל (לפי תמ"א 1)</label>
+          <div data-m="sheet"><label>רקעים בתשריט המלא</label><div id="shPanels"></div></div>
         </fieldset>
         <button id="shGo" disabled style="width:100%">צור תשריט</button>
         <div class="bar" id="shBar"><i></i></div>
@@ -343,16 +344,16 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
 </script>
 <script src="js/logo.js?v=9728bb2"></script>
 <script src="js/layer.js?v=9728bb2"></script>
-<script src="js/oldplans.js?v=20261226"></script>
-<script src="js/app1.js?v=20261226"></script>
-<script src="js/app2.js?v=20261226"></script>
-<script src="js/app3.js?v=20261226"></script>
-<script src="js/app4.js?v=20261226"></script>
-<script src="js/app5.js?v=20261226"></script>
-<script src="js/app6.js?v=20261226"></script>
-<script src="js/app7.js?v=20261226"></script>
-<script src="js/app8.js?v=20261226"></script>
-<script src="js/app9.js?v=20261226"></script>
+<script src="js/oldplans.js?v=20261228"></script>
+<script src="js/app1.js?v=20261228"></script>
+<script src="js/app2.js?v=20261228"></script>
+<script src="js/app3.js?v=20261228"></script>
+<script src="js/app4.js?v=20261228"></script>
+<script src="js/app5.js?v=20261228"></script>
+<script src="js/app6.js?v=20261228"></script>
+<script src="js/app7.js?v=20261228"></script>
+<script src="js/app8.js?v=20261228"></script>
+<script src="js/app9.js?v=20261228"></script>
 
 </body>
 </html>

@@ -1,9 +1,7 @@
 /* ---- focus mode: once any plan is ticked, the map shows ONLY my plan + the ticked plans ---- */
 let focusOn=false,luWasOn=false,focusLU=true;const focusOv=new Map();
-function focusUrl(num){const b=map.getBounds(),s=map.getSize(),P=L.CRS.EPSG3857,sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
- return SVC+'export?'+new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:'show:4',layerDefs:JSON.stringify({4:`pl_number='${String(num).replace(/'/g,"''")}'`}),dpi:96,f:'image'})}
-function refreshFocus(){if(!focusOn)return;const b=map.getBounds();focusOv.forEach((ov,num)=>{ov.setUrl(focusUrl(num));ov.setBounds(b)})}
-map.on('moveend zoomend resize',refreshFocus);
+const focusWhere=num=>JSON.stringify({4:`pl_number='${String(num).replace(/'/g,"''")}'`});
+const focusImage=(num,o)=>new ViewImage(m=>viewExport(m,SVC,{layers:'show:4',layerDefs:focusWhere(num)}),o);
 const LG_DEFAULT='<div><i style="background:var(--bnd)"></i>גבול התכנית</div><div><i style="background:var(--ok)"></i>מאושרת</div><div><i style="background:var(--proc)"></i>בהליכי תכנון</div><div><i style="background:var(--rej)"></i>נדחתה / אחר</div><div><i style="background:var(--nat)"></i>ארצית / מחוזית</div>';
 function renderFocusBar(){const items=[...cmpSet.entries()].sort((a,b)=>(a[1].R.x.strength??1e9)-(b[1].R.x.strength??1e9));
  const ml=document.querySelector('.leaflet-control .legend, .legend.leaflet-control');
@@ -23,7 +21,7 @@ function drawCmpAll(fit){
  /* weakest first, so the prevailing plan is drawn on top */
  const vis=[...cmpSet.values()].filter(v=>v.vis).sort((a,b)=>(b.R.x.strength??1e9)-(a.R.x.strength??1e9));
  vis.forEach((v,i)=>{const R=v.R,x=R.x,n=x.pl_number;
-  if(focusLU&&x.src==='xplan'){const ov=L.imageOverlay(focusUrl(n),map.getBounds(),{pane:'lu',opacity:op,interactive:false,zIndex:10+i}).addTo(map);focusOv.set(n,ov)}
+  if(focusLU&&x.src==='xplan'){const ov=focusImage(n,{pane:'lu',opacity:op,interactive:false,zIndex:10+i}).addTo(map);focusOv.set(n,ov)}
   if(R.pg){const g=W(R.pg),noLU=x.src!=='xplan'||!focusLU;
    L.geoJSON(g,{pane:'ex',interactive:false,style:{color:'#fff',weight:6,opacity:.85,fill:false}}).addTo(cmpLayer);
    L.geoJSON(g,{pane:'ex',style:{color:v.color,weight:3,fill:noLU,fillColor:v.color,fillOpacity:noLU?.18:0}}).bindTooltip(`${esc(n)} · ${esc(x.pl_name)}`,{sticky:true}).addTo(cmpLayer);
@@ -90,7 +88,7 @@ $('fbAll').onclick=()=>{clearCmpUI();render();if(bndLayer.getLayers().length)map
 
 /* ================= tabs ================= */
 function showTab(t){document.querySelectorAll('.tabs [data-t]').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
- document.querySelectorAll('.tabp').forEach(p=>p.hidden=p.id!=='tab-'+t);if(t==='sheet')shInit()}
+ document.querySelectorAll('.tabp').forEach(p=>p.hidden=p.id!=='tab-'+(t==='prop'?'sheet':t));if(t==='sheet'||t==='prop'){shInit();shMode(t)}}
 document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
 
 /* ================= blocks & parcels (national MAPI parcel layer, published by Esri Israel on ArcGIS Online) ================= */
@@ -100,6 +98,7 @@ async function refreshParcels(){clearTimeout(parTimer);parTimer=setTimeout(async
  if(!map.hasLayer(parLayer))return;if(map.getZoom()<15){parLayer.clearLayers();parKey='';toast('גושים וחלקות מוצגים מזום קרוב בלבד');return}
  const b=map.getBounds(),k=b.toBBoxString();if(k===parKey)return;parKey=k;
  try{const j=await ags(PARCEL_URL,{geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',where:'1=1',outFields:'GUSH_NUM,PARCEL,LEGAL_AREA,STATUS_TEX',returnGeometry:true,outSR:4326,resultRecordCount:2000,geometryPrecision:6});
+  if(k!==parKey||!map.hasLayer(parLayer))return;/* the map has moved on */
   parLayer.clearLayers();const lbl=map.getZoom()>=16;
   (j.features||[]).forEach(f=>{if(!f.geometry)return;const g=esriToGeo(f.geometry,c=>c),a=f.attributes;
    const l=L.geoJSON(g,{pane:'ex',style:{color:'#7a4a00',weight:1,fill:true,fillOpacity:0,dashArray:'3 3'}}).bindTooltip(`גוש ${a.GUSH_NUM} חלקה ${a.PARCEL} · ${dun(a.LEGAL_AREA||0)} ד' · ${esc(a.STATUS_TEX||'')}`,{sticky:true});l.addTo(parLayer);
@@ -163,7 +162,7 @@ function shInit(){
   const d=new Date();$('shDate').value=String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
   renderShPanels();
   $('shLogo2').onchange=async e=>{const f=e.target.files[0];shLogo2=f?await createImageBitmap(f):null};
-  $('shWhat').innerHTML=SHEETS().map(([k,t])=>`<option value="${k}">${esc(t)}</option>`).join('');
+  $('shWhat').innerHTML=SHEETS().filter(([k])=>k!=='prop').map(([k,t])=>`<option value="${k}">${esc(t)}</option>`).join('');
   $('shGo').onclick=shGenerate;$('shAll').onclick=shAllPdf;$('shPdf').onclick=shPdf;$('shPng').onclick=()=>shCanvas&&shCanvas.toBlob(b=>dl(b,shName_(shKey)+'.png'),'image/png')}
  /* plan-specific fields follow the loaded boundary unless the user typed over them */
  const nm=(bndName||'').replace(mwNum?mwNum+' – ':/^[\d\-\/ ]+[–-]\s*/,'').trim(),num=selfNum||mwNum||'';
