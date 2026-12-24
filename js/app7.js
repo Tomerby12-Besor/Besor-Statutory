@@ -95,23 +95,23 @@ async function dxfCells(p){
  return out}
 /* everything the drawings need; `miss` collects what could not be fetched */
 async function gatherCad({lu=true,par=true}={}){
- const miss=[];let cells=[],parcels=[],gush=[];prog(3);
- if(lu){try{cells=await dxfCells(lastP);if(!cells.length)miss.push('XPLAN לא החזיר ייעודי קרקע')}catch(e){console.warn(e);miss.push('ייעודי קרקע לא נשלפו')}
+ const miss=[],det=plans.filter(isDetailed),detNum=new Set(det.map(x=>x.pl_number));let cells=[],parcels=[],gush=[];prog(3);
+ if(lu){try{cells=(await dxfCells(lastP)).filter(c=>detNum.has(c.pl));if(!cells.length)miss.push('XPLAN לא החזיר ייעודי קרקע')}catch(e){console.warn(e);miss.push('ייעודי קרקע לא נשלפו')}
   /* older plans go underneath: outline plans first, then detailed ones by date, then XPLAN's */
-  cells=plans.filter(x=>x.src==='rami').sort((a,b)=>(b.outline-a.outline)||a.dateSort-b.dateSort).flatMap(x=>x.cells.map(c=>({...c,status:x.stage,st:(x.cat==='ok'?'מאושר':x.cat==='proc'?'בהליך':'אחר')+(x.outline?' ישן מתאר':' ישן'),on:x.cat==='ok'}))).concat(cells)}
+  cells=det.filter(x=>x.src==='rami').sort((a,b)=>(b.outline-a.outline)||a.dateSort-b.dateSort).flatMap(x=>x.cells.map(c=>({...c,status:x.stage,st:(x.cat==='ok'?'מאושר':x.cat==='proc'?'בהליך':'אחר')+(x.outline?' ישן מתאר':' ישן'),on:x.cat==='ok'}))).concat(cells)}
  if(par){setStatus('שולף גושים וחלקות…');prog(72);
   try{parcels=await fetchParcelsITM(lastP.geometry,lastP.distance?{distance:lastP.distance,units:lastP.units}:{});if(!parcels.length)miss.push('לא נמצאו חלקות')}catch(e){console.warn(e);miss.push('חלקות לא נשלפו')}
   try{gush=await fetchGushITM(lastP.geometry)}catch(e){console.warn(e);miss.push('גושים לא נשלפו')}}
  const colors=cells.some(c=>!c.rgb)?await luColors():{};
  if(cells.some(c=>!c.rgb)&&!Object.keys(colors).length)miss.push('צבעי XPLAN לא נשלפו והמילוי אפור');
- const geoPlans=plans.filter(x=>x.ringsITM&&x.ringsITM.length),noGeo=plans.length-geoPlans.length;
+ const geoPlans=det.filter(x=>x.ringsITM&&x.ringsITM.length),noGeo=det.length-geoPlans.length;
  if(noGeo)miss.push(`${noGeo} תכניות ללא גבול גיאומטרי לא נכללו`);
  return {rings:bndRingsITM,area:myArea(),plans:geoPlans,cells,parcels,gush,colors,ht:2.5*$('dxSc').value/1000,miss}}
 $('dxf').onclick=async()=>{
- const btn=$('dxf');btn.disabled=true;
+ const btn=$('dxf');btn.disabled=true;setStatus('אוסף את התכניות המפורטות…');
  try{const m=await gatherCad({lu:$('dxLu').checked,par:$('dxPar').checked});
   setStatus('בונה קובץ DXF…');prog(88);await sleep(30);
   const {d,bb}=buildDXF(m);dl(new Blob([d.toString(bb)],{type:'application/dxf'}),`XPLAN - ${safe(bndName)} - ${stamp()}.dxf`);
-  setStatus(`קובץ ה-DXF מוכן: ${m.plans.length} תכניות, ${m.cells.length} תאי ייעוד, ${m.parcels.length} חלקות`+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
+  setStatus(`קובץ ה-DXF מוכן: ${m.plans.length} תכניות מפורטות, ${m.cells.length} תאי ייעוד, ${m.parcels.length} חלקות`+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
  }catch(e){console.error(e);setStatus('שגיאה ביצירת קובץ ה-DXF: '+e.message,true)}
  prog(null);btn.disabled=false};

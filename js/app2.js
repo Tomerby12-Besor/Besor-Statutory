@@ -54,7 +54,7 @@ $('myWorks').addEventListener('change',async e=>{
  $('plnum').value='';closeSug();plMsg('');
  if(v[0]==='l'){const r=MN_LAYER[+v.slice(1)];
   const fc={type:'FeatureCollection',features:[{type:'Feature',properties:{name:r.n,num:r.num},geometry:{type:'MultiPolygon',coordinates:r.r}}]};
-  setBoundary(fc,r.num?`${r.num} – ${r.n}`:r.n);mwNum=r.num||'';
+  setBoundary(fc,r.num?`${r.num} – ${r.n}`:r.n);mwNum=r.num||'';if(/^\d{3}-\d{7}$/.test(mwNum))selfNum=mwNum;
   hint.textContent=['שכבת הרשות',r.st,r.s,r.agr?'מס\' משרד החקלאות '+r.agr:'',r.d].filter(Boolean).join(' · ');
   if(shReady)shInit();return}
  if(v[0]==='x'){const r=MW.x[+v.slice(1)];hint.textContent='';return loadPlan(r)}
@@ -102,6 +102,8 @@ function classify(a){
  else cat='proc';
  return {cat,nat}}
 function keyDate(a,cat){return cat==='ok'?(a.pl_date_8||a.pl_date_advertise||a.open_date||a.last_update_date):(a.depositing_date||a.pl_date_advertise||a.date_saf||a.receiving_date||a.last_update_date)}
+/* detailed plans: what the planner designs by. National, district and key-map plans are out, and so are outline plans that cannot be built from */
+const isDetailed=x=>!x.nat&&(x.src==='xplan'?!/לא ניתן להוציא/.test(x.plan_charactor_name||''):x.src==='rami'&&!x.outline);
 const CATN={ok:'מאושרת',proc:'בהליכי תכנון',rej:'נדחתה / אחר'};
 
 /* ---------- main query ---------- */

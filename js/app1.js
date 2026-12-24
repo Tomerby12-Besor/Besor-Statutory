@@ -7,8 +7,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtD=ms=>{if(!ms)return'';const d=new Date(ms);return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear()};
 const toast=t=>{const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
-const setStatus=(t,err)=>{$('status').textContent=t;$('status').className=err?'err':''};
-const prog=p=>{$('bar').style.display=p==null?'none':'block';$('bar').firstElementChild.style.width=(p||0)+'%'};
+/* progress is shown both under the fetch button and next to the export buttons */
+const setStatus=(t,err)=>['status','exStatus'].forEach(i=>{$(i).textContent=t||(i==='exStatus'?'כדי לייצא: בחרו גבול תכנית ולחצו "שלוף תכניות".':'');$(i).className=err?'err':''});
+const prog=p=>['bar','exBar'].forEach(i=>{$(i).style.display=p==null?'none':'block';$(i).firstElementChild.style.width=(p||0)+'%'});
 
 /* ---------- map ---------- */
 const map=L.map('map',{preferCanvas:true}).setView([31.25,34.75],10);

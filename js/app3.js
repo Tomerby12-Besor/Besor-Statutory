@@ -3,7 +3,8 @@ const stamp=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 const safe=s=>(s||'תכנית').replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 const ordered=list=>[...list].sort((a,b)=>(b.dateSort||0)-(a.dateSort||0));
-function buildWB(){
+const allPlans=()=>plans;
+function buildWB(plans=allPlans()){
  const row=x=>({'מספר תכנית':x.pl_number,'שם תכנית':x.pl_name,'מצב':CATN[x.cat],'ארצית/מחוזית':x.nat?'כן':'','שלב':x.stage,'סטטוס':x.station_desc,'תאריך':x.date,'סוג תכנית':x.type,
   'יישוב':x.town,'ועדה':x.ja_concat,'ייעוד בחפיפה':x.luOver,'ייעודי התכנית':x.pl_landuse_string,'% מהתכנית בתחום':x.ovPct==null?'':+x.ovPct.toFixed(2),'שטח תכנית (דונם)':x.area,
   'פרסום אישור ברשומות':fmtD(x.pl_date_8),'הפקדה':fmtD(x.depositing_date),'עדכון אחרון':fmtD(x.last_update_date),'מטרות':(x.pl_objectives||'').replace(/\s*\^\s*/g,' | '),'קישור מבא"ת':x.pl_url});
@@ -93,7 +94,7 @@ $('pro').onclick=async()=>{
   /* boundary */
   addShp(dir,'boundary',[{rings:bndRingsITM,p:{name:bndName}}],[F('NAME','C',254,p=>p.name)]);
   /* plans */
-  const geoPlans=plans.filter(x=>x.ringsITM&&x.ringsITM.length);
+  const det=plans.filter(isDetailed),detNum=new Set(det.map(x=>x.pl_number)),geoPlans=det.filter(x=>x.ringsITM&&x.ringsITM.length);
   addShp(dir,'xplan_plans',geoPlans.map(x=>({rings:x.ringsITM,p:x})),[
    F('SOURCE','C',12,x=>x.src),F('PL_NUMBER','C',40,x=>x.pl_number),F('PL_NAME','C',254,x=>x.pl_name),F('CATEGORY','C',30,x=>CATN[x.cat]),F('NATIONAL','C',3,x=>x.nat?'כן':''),
    F('STAGE','C',80,x=>x.stage),F('STATUS','C',80,x=>x.station_desc),F('SUBTYPE','C',100,x=>x.type),F('TOWN','C',100,x=>x.town),F('COMMITTEE','C',150,x=>x.ja_concat),
@@ -106,8 +107,8 @@ $('pro').onclick=async()=>{
   const cells=[],B=useJsonp?40:100;
   for(let i=0;i<ids.length;i+=B){prog(5+85*i/Math.max(1,ids.length));setStatus(`שולף ייעודי קרקע ${Math.min(i+B,ids.length)} מתוך ${ids.length}…`);
    const j=await ags(4,{objectIds:ids.slice(i,i+B).join(','),outFields:'pl_number,pl_name,mavat_code,mavat_name,num,legal_area,station_desc,last_update_date',returnGeometry:true,outSR:2039,geometryPrecision:2});
-   cells.push(...(j.features||[]))}
-  plans.filter(x=>x.src==='rami').forEach(x=>x.cells.forEach(c=>cells.push({geometry:{rings:c.rings},attributes:{pl_number:c.pl,pl_name:x.pl_name,mavat_code:null,mavat_name:c.use,num:c.num,legal_area:null,station_desc:x.stage}})));
+   cells.push(...(j.features||[]).filter(f=>detNum.has(f.attributes.pl_number)))}
+  det.filter(x=>x.src==='rami').forEach(x=>x.cells.forEach(c=>cells.push({geometry:{rings:c.rings},attributes:{pl_number:c.pl,pl_name:x.pl_name,mavat_code:null,mavat_name:c.use,num:c.num,legal_area:null,station_desc:x.stage}})));
   const catOf={};plans.forEach(x=>{if(x.src==='xplan'||x.src==='rami')catOf[x.pl_number]=CATN[x.cat]});
   const good=cells.filter(f=>f.geometry&&f.geometry.rings&&f.geometry.rings.length);
   addShp(dir,'xplan_landuse',good.map(f=>({rings:f.geometry&&f.geometry.rings,p:f.attributes})),[
@@ -124,11 +125,11 @@ $('pro').onclick=async()=>{
    {value:'מאושרת',label:'מאושרת',sym:polySym(null,[31,111,209],1.5)},{value:'בהליכי תכנון',label:'בהליכי תכנון',sym:polySym(null,[224,123,0],1.5)},{value:'נדחתה / אחר',label:'נדחתה / אחר',sym:polySym(null,[140,140,140],1)}],polySym(null,[90,90,90],1)),0,'PL_NUMBER'));
   dir.file('boundary.lyrx',lyrx('גבול התכנית','boundary',{type:'CIMSimpleRenderer',patch:'Default',symbol:polySym(null,[208,2,27],2.5)},0,'NAME'));
   /* table + readme */
-  dir.file('xplan_plans_table.xlsx',XLSX.write(buildWB(),{type:'array',bookType:'xlsx'}));
+  dir.file('xplan_plans_table.xlsx',XLSX.write(buildWB(det),{type:'array',bookType:'xlsx'}));
   const buf=+$('buf').value||0;
   dir.file('README.txt','﻿'+[`חבילת XPLAN ל-ArcGIS Pro – ${bndName}`,`נשלף מ-XPLAN (מנהל התכנון) בתאריך ${fmtD(Date.now())}${buf?`, חיץ ${buf} מ'`:''}. קואורדינטות: רשת ישראל החדשה (ITM, EPSG:2039).`,'',
-   'קבצים:',`  boundary.shp       – גבול התכנית`,`  xplan_plans.shp    – קווים כחולים של ${geoPlans.length} תכניות (מקוונות, מפעלי ניקוז, ארציות/מחוזיות ממפות המפתח ותכניות שנוספו מרמ"י), עם מצב, שלב, תאריכים, ייעוד בחפיפה, % בתחום וקישור למבא"ת`,
-   `  xplan_landuse.shp  – ${good.length} תאי שטח של ייעודי קרקע מכל התכניות שחופפות לתחום (הפוליגונים המלאים, לא חתוכים לגבול)`,'  *.lyrx             – סימבולוגיה: ייעודי קרקע בצבעי XPLAN, קווים כחולים לפי מצב, גבול באדום','  xplan_plans_table.xlsx – כל התכניות, כולל תמ"א / תמ"מ / תת"ל','',
+   'קבצים:',`  boundary.shp       – גבול התכנית`,`  xplan_plans.shp    – קווים כחולים של ${geoPlans.length} תכניות מפורטות (מקוונות, ותכניות ישנות מרמ"י), עם מצב, שלב, תאריכים, ייעוד בחפיפה, % בתחום וקישור למבא"ת`,
+   `  xplan_landuse.shp  – ${good.length} תאי שטח של ייעודי קרקע מהתכניות המפורטות שחופפות לתחום (הפוליגונים המלאים, לא חתוכים לגבול)`,'  *.lyrx             – סימבולוגיה: ייעודי קרקע בצבעי XPLAN, קווים כחולים לפי מצב, גבול באדום','  xplan_plans_table.xlsx – התכניות המפורטות. תכניות ארציות ומחוזיות אינן בחבילה','',
    'פתיחה ב-ArcGIS Pro:','  1. חלצו את התיקייה (Extract All) למקום קבוע.','  2. גררו את שלושת קבצי ה-shp למפה.',
    '  3. לכל שכבה: לחצן ימני > Symbology > בתפריט ☰ בחלונית > Import symbology > בחרו את קובץ ה-lyrx התואם (Symbology Fields: MAVAT_CODE / CATEGORY).',
    '     לחלופין: כלי Apply Symbology From Layer עם קובץ ה-lyrx.','  4. לחיתוך ייעודי הקרקע לגבול התכנית: הכלי Pairwise Clip עם boundary.','',
@@ -138,7 +139,7 @@ $('pro').onclick=async()=>{
   setStatus('אורז קובץ zip…');
   const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
   dl(blob,`XPLAN ל-ArcGIS Pro - ${safe(bndName)} - ${stamp()}.zip`);
-  setStatus(`החבילה מוכנה: ${geoPlans.length} תכניות, ${good.length} תאי ייעוד קרקע`);
+  setStatus(`החבילה מוכנה: ${geoPlans.length} תכניות מפורטות, ${good.length} תאי ייעוד קרקע`);
  }catch(e){console.error(e);setStatus('שגיאה ביצירת החבילה: '+e.message,true)}
  prog(null);btn.disabled=false};
 
