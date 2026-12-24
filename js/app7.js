@@ -1,6 +1,6 @@
 /* ================= DXF export (AutoCAD / Civil 3D) =================
    DXF 2007 (AC1021): UTF-8 so Hebrew layer names and text survive, true colours, hatch transparency.
-   Units are metres, coordinates are ITM (EPSG:2039). DWG is a closed binary format, so AutoCAD's "Save As" makes the DWG. */
+   Units are metres, coordinates are ITM (EPSG:2039). js/app9.js turns the same drawings into DWG. */
 const dxfClean=s=>String(s??'').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e]+/g,' ').replace(/\s+/g,' ').trim();
 const dxfLayerName=s=>dxfClean(s).replace(/[<>\/\\":;?*|=`,']/g,'-').slice(0,120)||'0';
 /* XDATA strings are limited to 255 bytes */
@@ -19,12 +19,16 @@ function dxfDoc(){
    rs.forEach(c=>{ents.push(92,signedCW([...c,c[0]])?3:18,72,0,73,1,93,c.length);c.forEach(p=>ents.push(10,n(p[0]),20,n(p[1])));ents.push(97,0)});
    ents.push(75,0,76,1,98,0,...xd(x))},
   text(l,p,ht,s){s=dxfClean(s);if(!s)return;ents.push(...head('TEXT',l),100,'AcDbText',10,n(p[0]),20,n(p[1]),30,'0.0',40,n(ht),1,s,7,'XPLAN',72,1,11,n(p[0]),21,n(p[1]),31,'0.0',100,'AcDbText',73,2)},
-  toString(bb){
+  /* open line / single point, for the framework-plan layers */
+  line(l,pts,x){if(pts.length<2)return;ents.push(...head('LWPOLYLINE',l),100,'AcDbPolyline',90,pts.length,70,0,43,'0.0');pts.forEach(p=>ents.push(10,n(p[0]),20,n(p[1])));ents.push(...xd(x))},
+  point(l,p,x){ents.push(...head('POINT',l),100,'AcDbPoint',10,n(p[0]),20,n(p[1]),30,'0.0',...xd(x))},
+  get size(){return ents.length},get off(){return [...layers].filter(([,o])=>o.off).map(([k])=>k)},
+  toString(bb,allOn){
    const cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,ht=Math.max(bb[3]-bb[1],(bb[2]-bb[0])/1.6,10)*1.15;
    const table=(name,hd,recs)=>[0,'TABLE',2,name,5,hd,330,0,100,'AcDbSymbolTable',70,recs.length,...(name==='DIMSTYLE'?[100,'AcDbDimStyleTable']:[]),...recs.flat(),0,'ENDTAB'];
    const rec=(type,hd,own,sub,...rest)=>[0,type,type==='DIMSTYLE'?105:5,hd,330,own,100,'AcDbSymbolTableRecord',100,sub,...rest];
    const lt=(hd,name,desc,pat)=>rec('LTYPE',hd,'5','AcDbLinetypeTableRecord',2,name,70,0,3,desc,72,65,73,pat.length,40,pat.reduce((s,v)=>s+Math.abs(v),0).toFixed(1),...pat.flatMap(v=>[49,v.toFixed(1),74,0]));
-   const lay=(hd,name,o)=>rec('LAYER',hd,'2','AcDbLayerTableRecord',2,name,70,0,62,o.off?-o.aci:o.aci,...(name==='0'?[]:[420,(o.rgb[0]<<16)|(o.rgb[1]<<8)|o.rgb[2]]),6,o.lt,370,o.lw,390,'F');
+   const lay=(hd,name,o)=>rec('LAYER',hd,'2','AcDbLayerTableRecord',2,name,70,0,62,o.off&&!allOn?-o.aci:o.aci,...(name==='0'?[]:[420,(o.rgb[0]<<16)|(o.rgb[1]<<8)|o.rgb[2]]),6,o.lt,370,o.lw,390,'F');
    const layRecs=[lay('10','0',{aci:7,lt:'Continuous',lw:-3})];layers.forEach((o,k)=>layRecs.push(lay(h(),k,o)));
    const blk=(own,b,e,name,paper)=>[0,'BLOCK',5,b,330,own,100,'AcDbEntity',...(paper?[67,1]:[]),8,'0',100,'AcDbBlockBegin',2,name,70,0,10,'0.0',20,'0.0',30,'0.0',3,name,1,'',0,'ENDBLK',5,e,330,own,100,'AcDbEntity',...(paper?[67,1]:[]),8,'0',100,'AcDbBlockEnd'];
    const out=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1021',9,'$DWGCODEPAGE',3,'ANSI_1255',9,'$INSBASE',10,'0.0',20,'0.0',30,'0.0',9,'$EXTMIN',10,n(bb[0]),20,n(bb[1]),30,'0.0',9,'$EXTMAX',10,n(bb[2]),20,n(bb[3]),30,'0.0',
@@ -56,7 +60,7 @@ function insidePt(g){let best=null;(g.type==='Polygon'?[g.coordinates]:g.coordin
   xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2){const w=Math.min(xs[i+1]-xs[i],(hi-lo)*3);if(!best||w>best.w*1.15)best={w,p:[(xs[i]+xs[i+1])/2,y]}}}});
  return best}
 const DXF_RGB={ok:[31,111,209],proc:[224,123,0],rej:[140,140,140],nat:[122,63,160]},DXF_ACI={ok:5,proc:30,rej:8,nat:6};
-function buildDXF({rings,area,plans,cells,parcels,colors,ht}){
+function buildDXF({rings,area,plans,cells,parcels,gush=[],colors,ht}){
  const d=dxfDoc(),clip=g=>{if(!area)return g;try{const x=turf.intersect(Fe(g),area);return x?x.geometry:null}catch(e){return g}};
  /* labels go inside my boundary when the shape reaches it, so they are visible where the user works */
  /* many plans often share one small area: stack colliding labels downwards (layers that start off are stacked on their own) */
@@ -69,15 +73,17 @@ function buildDXF({rings,area,plans,cells,parcels,colors,ht}){
  cells.forEach(c=>{const col=c.rgb||colors[String(c.code)]||[200,200,200];
   d.hatch(d.layer(`XPLAN_ייעוד_${c.st}_${c.code}_${c.use}`,{rgb:col,off:!c.on}),c.rings,[`תכנית: ${c.pl}`,`ייעוד: ${c.use}`,`תא שטח: ${c.num}`,`סטטוס: ${c.status}`])});
  parcels.forEach(f=>{const a=f.properties;d.poly(d.layer('XPLAN_חלקות',{rgb:[122,74,0],aci:34,lw:13}),ringsForShp(f.geometry),[`גוש: ${a.GUSH_NUM}`,`חלקה: ${a.PARCEL}`,`שטח רשום (מ"ר): ${a.LEGAL_AREA??''}`])});
+ gush.forEach(f=>d.poly(d.layer('XPLAN_גושים',{rgb:[255,0,0],aci:1,lw:50}),ringsForShp(f.geometry),[`גוש: ${f.properties.GUSH_NUM}`]));
  cells.forEach(c=>d.poly(d.layer(`XPLAN_ייעוד_${c.st}_קווים`,{rgb:[90,90,90],aci:8,lw:13,off:!c.on}),c.rings,[`תכנית: ${c.pl}`,`ייעוד: ${c.use}`,`תא שטח: ${c.num}`]));
- const kind=x=>x.nat?'nat':x.cat,kn=x=>x.src==='index'?'ארצית-מחוזית (מפת מפתח)':x.src==='rami'&&!x.nat?CATN[x.cat]+' (רמ-י)':x.nat?'ארצית-מחוזית':x.src==='nikuz'?'מפעל ניקוז':CATN[x.cat];
+ const kind=x=>x.nat?'nat':x.cat,kn=x=>x.src==='index'?'ארצית-מחוזית (מפת מפתח)':x.src==='rami'&&!x.nat?CATN[x.cat]+' (תכנית ישנה)':x.nat?'ארצית-מחוזית':x.src==='nikuz'?'מפעל ניקוז':CATN[x.cat];
  plans.forEach(x=>{const k=kind(x);d.poly(d.layer(`XPLAN_קו כחול_${kn(x)}`,{rgb:DXF_RGB[k],aci:DXF_ACI[k],lw:35,dash:x.nat,off:x.src==='index'}),x.ringsITM,[`תכנית: ${x.pl_number}`,`שם: ${x.pl_name}`,`מצב: ${CATN[x.cat]}`,`שלב: ${x.stage}`,`תאריך: ${x.date}`,`קישור: ${x.pl_url||''}`])});
  d.poly(d.layer('XPLAN_גבול התכנית',{rgb:[208,2,27],aci:1,lw:70}),rings,[bndName]);
  parcels.forEach(f=>label(d.layer('XPLAN_חלקות_טקסט',{rgb:[122,74,0],aci:34}),f.geometry,`${f.properties.GUSH_NUM}/${f.properties.PARCEL}`,ht*.7));
+ gush.forEach(f=>label(d.layer('XPLAN_גושים_טקסט',{rgb:[255,0,0],aci:1}),f.geometry,`גוש ${f.properties.GUSH_NUM}`,ht*1.2));
  cells.forEach(c=>label(d.layer(`XPLAN_ייעוד_${c.st}_טקסט`,{rgb:[60,60,60],aci:8,off:!c.on}),G(c.rings),c.use,ht*.8,c.on?'on':c.st));
  plans.forEach(x=>{const k=kind(x);label(d.layer(`XPLAN_קו כחול_${kn(x)}_טקסט`,{rgb:DXF_RGB[k],aci:DXF_ACI[k],off:x.src==='index'}),G(x.ringsITM),x.pl_number,ht,x.src==='index'?'idx':'on')});
  const bb=[Infinity,Infinity,-Infinity,-Infinity];rings.forEach(r=>r.forEach(([x,y])=>{bb[0]=Math.min(bb[0],x);bb[1]=Math.min(bb[1],y);bb[2]=Math.max(bb[2],x);bb[3]=Math.max(bb[3],y)}));
- return d.toString(bb)}
+ return {d,bb}}
 async function dxfCells(p){
  const ids=(await ags(4,{...p,where:'mavat_code not in (999)',returnIdsOnly:true})).objectIds||[],out=[],B=useJsonp?40:100,by={};
  plans.forEach(x=>{if(x.src==='xplan')by[x.pl_number]=x.cat});
@@ -87,21 +93,25 @@ async function dxfCells(p){
    const mine=selfNum&&a.pl_number===selfNum,cat=by[a.pl_number];
    out.push({rings:r,pl:a.pl_number,code:a.mavat_code,use:a.mavat_name||'',num:a.num??'',status:a.station_desc||'',st:mine?'התכנית שלי':cat==='ok'?'מאושר':cat==='proc'?'בהליך':'אחר',on:cat==='ok'&&!mine})})}
  return out}
+/* everything the drawings need; `miss` collects what could not be fetched */
+async function gatherCad({lu=true,par=true}={}){
+ const miss=[];let cells=[],parcels=[],gush=[];prog(3);
+ if(lu){try{cells=await dxfCells(lastP);if(!cells.length)miss.push('XPLAN לא החזיר ייעודי קרקע')}catch(e){console.warn(e);miss.push('ייעודי קרקע לא נשלפו')}
+  /* older plans go underneath: outline plans first, then detailed ones by date, then XPLAN's */
+  cells=plans.filter(x=>x.src==='rami').sort((a,b)=>(b.outline-a.outline)||a.dateSort-b.dateSort).flatMap(x=>x.cells.map(c=>({...c,status:x.stage,st:(x.cat==='ok'?'מאושר':x.cat==='proc'?'בהליך':'אחר')+(x.outline?' ישן מתאר':' ישן'),on:x.cat==='ok'}))).concat(cells)}
+ if(par){setStatus('שולף גושים וחלקות…');prog(72);
+  try{parcels=await fetchParcelsITM(lastP.geometry,lastP.distance?{distance:lastP.distance,units:lastP.units}:{});if(!parcels.length)miss.push('לא נמצאו חלקות')}catch(e){console.warn(e);miss.push('חלקות לא נשלפו')}
+  try{gush=await fetchGushITM(lastP.geometry)}catch(e){console.warn(e);miss.push('גושים לא נשלפו')}}
+ const colors=cells.some(c=>!c.rgb)?await luColors():{};
+ if(cells.some(c=>!c.rgb)&&!Object.keys(colors).length)miss.push('צבעי XPLAN לא נשלפו והמילוי אפור');
+ const geoPlans=plans.filter(x=>x.ringsITM&&x.ringsITM.length),noGeo=plans.length-geoPlans.length;
+ if(noGeo)miss.push(`${noGeo} תכניות ללא גבול גיאומטרי לא נכללו`);
+ return {rings:bndRingsITM,area:myArea(),plans:geoPlans,cells,parcels,gush,colors,ht:2.5*$('dxSc').value/1000,miss}}
 $('dxf').onclick=async()=>{
- const btn=$('dxf');btn.disabled=true;const miss=[];
- try{
-  let cells=[],parcels=[];prog(3);
-  if($('dxLu').checked){try{cells=await dxfCells(lastP);if(!cells.length)miss.push('XPLAN לא החזיר ייעודי קרקע')}catch(e){console.warn(e);miss.push('ייעודי קרקע לא נשלפו')}}
-  if($('dxLu').checked)plans.filter(x=>x.src==='rami').forEach(x=>x.cells.forEach(c=>{const hex=GC[groupOf(c.use)];cells.push({...c,status:x.stage,st:x.cat==='ok'?'מאושר':x.cat==='proc'?'בהליך':'אחר',on:x.cat==='ok',rgb:[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))})}));
-  if($('dxPar').checked){setStatus('שולף גושים וחלקות…');prog(75);
-   try{parcels=await fetchParcelsITM(lastP.geometry,lastP.distance?{distance:lastP.distance,units:lastP.units}:{});if(!parcels.length)miss.push('לא נמצאו חלקות')}catch(e){console.warn(e);miss.push('גושים וחלקות לא נשלפו')}}
-  const colors=cells.some(c=>!c.rgb)?await luColors():{};
-  if(cells.some(c=>!c.rgb)&&!Object.keys(colors).length)miss.push('צבעי XPLAN לא נשלפו והמילוי אפור');
+ const btn=$('dxf');btn.disabled=true;
+ try{const m=await gatherCad({lu:$('dxLu').checked,par:$('dxPar').checked});
   setStatus('בונה קובץ DXF…');prog(88);await sleep(30);
-  const geoPlans=plans.filter(x=>x.ringsITM&&x.ringsITM.length),noGeo=plans.length-geoPlans.length;
-  if(noGeo)miss.push(`${noGeo} תכניות ללא גבול גיאומטרי לא נכללו`);
-  const s=buildDXF({rings:bndRingsITM,area:myArea(),plans:geoPlans,cells,parcels,colors,ht:2.5*$('dxSc').value/1000});
-  dl(new Blob([s],{type:'application/dxf'}),`XPLAN - ${safe(bndName)} - ${stamp()}.dxf`);
-  setStatus(`קובץ ה-DXF מוכן: ${geoPlans.length} תכניות, ${cells.length} תאי ייעוד, ${parcels.length} חלקות`+(miss.length?' · שימו לב: '+miss.join(', '):''));
+  const {d,bb}=buildDXF(m);dl(new Blob([d.toString(bb)],{type:'application/dxf'}),`XPLAN - ${safe(bndName)} - ${stamp()}.dxf`);
+  setStatus(`קובץ ה-DXF מוכן: ${m.plans.length} תכניות, ${m.cells.length} תאי ייעוד, ${m.parcels.length} חלקות`+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
  }catch(e){console.error(e);setStatus('שגיאה ביצירת קובץ ה-DXF: '+e.message,true)}
  prog(null);btn.disabled=false};

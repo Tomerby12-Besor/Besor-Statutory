@@ -106,6 +106,11 @@ async function refreshParcels(){clearTimeout(parTimer);parTimer=setTimeout(async
    if(lbl){try{const pt=turf.pointOnFeature(Fe(g)).geometry.coordinates;L.marker([pt[1],pt[0]],{pane:'ex',interactive:false,icon:L.divIcon({className:'parcel-lbl',html:`${a.GUSH_NUM}/${a.PARCEL}`,iconSize:[70,14]})}).addTo(parLayer)}catch(e){}}})
  }catch(e){console.warn(e);toast('לא ניתן היה לשלוף גושים וחלקות')}},350)}
 map.on('moveend',()=>{if(map.hasLayer(parLayer))refreshParcels()});
+const GUSH_URL='https://services8.arcgis.com/JcXY3lLZni6BK4El/arcgis/rest/services/%D7%A9%D7%9B%D7%91%D7%AA_%D7%92%D7%95%D7%A9%D7%99%D7%9D/FeatureServer/0';
+async function fetchGushITM(geomStr){const out=[];
+ for(let off=0;off<8000;){const j=await ags(GUSH_URL,{geometry:geomStr,geometryType:'esriGeometryPolygon',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',outFields:'GUSH_NUM,GUSH_SUFFI,STATUS_TEX',returnGeometry:true,outSR:2039,geometryPrecision:2,orderByFields:'FID',resultOffset:off});
+  const f=j.features||[];f.forEach(x=>{if(x.geometry)out.push({type:'Feature',properties:x.attributes,geometry:esriToGeo(x.geometry,c=>c)})});off+=f.length;if(!j.exceededTransferLimit||!f.length)break}
+ return out}
 async function fetchParcelsITM(geomStr,extra={}){const out=[];
  for(let off=0;off<20000;off+=2000){const j=await ags(PARCEL_URL,{...extra,geometry:geomStr,geometryType:'esriGeometryPolygon',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',outFields:'GUSH_NUM,GUSH_SUFFI,PARCEL,LEGAL_AREA,STATUS_TEX,LOCALITY_N',returnGeometry:true,outSR:2039,geometryPrecision:2,orderByFields:'OBJECTID',resultOffset:off,resultRecordCount:2000});
   (j.features||[]).forEach(f=>{if(f.geometry)out.push({type:'Feature',properties:f.attributes,geometry:esriToGeo(f.geometry,c=>c)})});
@@ -114,17 +119,17 @@ async function fetchParcelsITM(geomStr,extra={}){const out=[];
 document.querySelectorAll('input[name=psrc]').forEach(r=>r.onchange=()=>{$('pFileBox').hidden=document.querySelector('input[name=psrc]:checked').value!=='file'});
 
 /* ================= approved-status sheet (תשריט מצב מאושר) ================= */
-const PAGE={A0:[1189,841],A1:[841,594],A2:[594,420],A3:[420,297]},DPI={A0:110,A1:150,A2:200,A3:270};
+const PAGE={STRIP:[997,390],A0:[1189,841],A1:[841,594],A2:[594,420],A3:[420,297]},DPI={STRIP:190,A0:140,A1:180,A2:210,A3:270};
 const PP=SVC.replace('Xplan/MapServer/','');
 const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
 /* framework plans always apply; the others are offered only when XPLAN shows something of theirs in or near the plan */
 const SH_PANELS=[
  {k:'tma1',t:'תמ"א 1',svc:'TAMA_1',scale:100000,always:true},
- {k:'tmm4',t:'תמ"מ 4 – קומפילציה',svc:'compilation_tmm_darom',scale:100000,always:true},
- {k:'tma35s',t:'תמ"א 35 – הנחיות סביבתיות',svc:'tama35_hanchayot_svivatiot',scale:100000,always:true},
- {k:'tma351',t:'תמ"א 35/1 – מרקמים',svc:'Tama_35_1',scale:100000,always:true},
- {k:'tmm414',t:'תמ"מ 4/14 – תשתיות',svc:'tmm_4_14',scale:100000,rel:{dist:300,layers:[[12,'מוביל מי ים'],[13,'קו מים'],[14,'מסילת ברזל'],[15,'קו חשמל קיים'],[16,'קו חשמל מוצע'],[17,'דרך']]}},
- {k:'tma34',t:'תמ"א 34/ב/3 – נחלים וניקוז',svc:'tma_34_b_3',scale:100000,rel:{dist:200,layers:[[3,'נחל מסווג'],[5,'פשט הצפה'],[6,'נחל לתכנון']]}},
+ {k:'tmm4',t:'תמ"מ 4 - קומפילציה',svc:'compilation_tmm_darom',scale:100000,always:true},
+ {k:'tma35s',t:'תמ"א 35 - הנחיות סביבתיות',svc:'tama35_hanchayot_svivatiot',scale:100000,always:true},
+ {k:'tma351',t:'תמ"א 35/1 - מרקמים',svc:'Tama_35_1',scale:100000,always:true},
+ {k:'tmm414',t:'תמ"מ 4/14 - תשתיות',svc:'tmm_4_14',scale:100000,rel:{dist:300,layers:[[12,'מוביל מי ים'],[13,'קו מים'],[14,'מסילת ברזל'],[15,'קו חשמל קיים'],[16,'קו חשמל מוצע'],[17,'דרך']]}},
+ {k:'tma34',t:'תמ"א 34/ב/3 - נחלים וניקוז',svc:'tma_34_b_3',scale:100000,rel:{dist:200,layers:[[3,'נחל מסווג'],[5,'פשט הצפה'],[6,'נחל לתכנון']]}},
  {k:'outline',t:'תכניות מתאר',svc:'Xplan',scale:'near',rel:{dist:0,layers:[[1,'תכנית מתאר מאושרת']],where:"station_desc='אישור' and (entity_subtype_desc like 'תכנית מתאר%' or entity_subtype_desc like 'תכנית כוללנית%')"}},
  {k:'gas',t:'תכנית הגז',svc:'gaz_compilation',scale:'near',rel:{dist:500,layers:[[2,'תוואי גז טבעי'],[1,'תחנת גז'],[3,'צנרת דלק (תמ"א 37/2)']]}}];
 const shRel={};let shRelKey='',shTouched=new Set();
@@ -148,22 +153,22 @@ async function shRelevance(){
  todo.forEach(p=>{const r=res[p.k]||[],hit=r.filter(x=>x[1]>0),failed=r.some(x=>x[1]==null),rng=p.rel.dist?` בטווח ${p.rel.dist} מ'`:' בתחום התכנית';
   shRel[p.k]=hit.length?{state:'yes',why:hit.map(([n,c])=>`${n} (${c})`).join(', ')+rng}:failed?{state:'err'}:{state:'no',why:`לא נמצאו רכיבים${rng}`}});
  renderShPanels()}
-const SH_ORG=['shLaw','shKind','shDist','shNafa','shBy','shByAddr','shByTel','shEd','shEdAddr','shEdTel','shSize','shBase'];
+const SH_ORG=['shLaw','shKind','shDist','shNafa','shBy','shByAddr','shByTel','shEd','shEdAddr','shEdTel','shSize','shSize1','shBase'];
 let shReady=false,shCanvas=null,shLogo2=null,shAuto={};
 function shInit(){
  if(!shReady){shReady=true;
-  let saved={};try{saved=JSON.parse(localStorage.getItem('xplanSheet'))||{}}catch(e){}
-  const def={shLaw:'חוק הניקוז וההגנה מפני שטפונות, תשי"ח-1957',shKind:'מפעל ניקוז',shDist:'דרום',shNafa:'באר שבע',shBy:'רשות ניקוז ונחלים שקמה בשור',shByAddr:'רחוב הגורן 8, פארק תעשיות עומר',shByTel:'08-6901222',shEd:'',shEdAddr:'',shEdTel:'',shSize:'A1',shBase:'img'};
-  SH_ORG.forEach(id=>{$(id).value=saved[id]??def[id];$(id).addEventListener('change',()=>{const o={};SH_ORG.forEach(i=>o[i]=$(i).value);try{localStorage.setItem('xplanSheet',JSON.stringify(o))}catch(e){}})});
+  let saved={};try{saved=JSON.parse(localStorage.getItem('xplanSheet2'))||{}}catch(e){}
+  const def={shLaw:'חוק הניקוז וההגנה מפני שטפונות, תשי"ח-1957',shKind:'מפעל ניקוז',shDist:'דרום',shNafa:'באר שבע',shBy:'רשות ניקוז ונחלים שקמה בשור',shByAddr:'רחוב הגורן 8, פארק תעשיות עומר',shByTel:'08-6901222',shEd:'',shEdAddr:'',shEdTel:'',shSize:'STRIP',shSize1:'A3',shBase:'img'};
+  SH_ORG.forEach(id=>{$(id).value=saved[id]??def[id];$(id).addEventListener('change',()=>{const o={};SH_ORG.forEach(i=>o[i]=$(i).value);try{localStorage.setItem('xplanSheet2',JSON.stringify(o))}catch(e){}})});
   const d=new Date();$('shDate').value=String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
   renderShPanels();
   $('shLogo2').onchange=async e=>{const f=e.target.files[0];shLogo2=f?await createImageBitmap(f):null};
-  $('shGo').onclick=shGenerate;$('shPdf').onclick=shPdf;$('shPng').onclick=()=>shCanvas&&shCanvas.toBlob(b=>dl(b,shFileName()+'.png'),'image/png')}
+  $('shWhat').innerHTML=SHEETS().map(([k,t])=>`<option value="${k}">${esc(t)}</option>`).join('');
+  $('shGo').onclick=shGenerate;$('shAll').onclick=shAllPdf;$('shPdf').onclick=shPdf;$('shPng').onclick=()=>shCanvas&&shCanvas.toBlob(b=>dl(b,shName_(shKey)+'.png'),'image/png')}
  /* plan-specific fields follow the loaded boundary unless the user typed over them */
  const nm=(bndName||'').replace(mwNum?mwNum+' – ':/^[\d\-\/ ]+[–-]\s*/,'').trim(),num=selfNum||mwNum||'';
  [['shName',nm],['shNum',num]].forEach(([id,v])=>{if(!$(id).value||$(id).value===shAuto[id]){$(id).value=v;shAuto[id]=v}});
- $('shGo').disabled=!boundary;if(boundary)shRelevance()}
-const shFileName=()=>`תשריט מצב מאושר - ${safe($('shName').value||bndName||'תכנית')} - ${stamp()}`;
+ shLock(shBusy);if(boundary)shRelevance()}
 const shSet=t=>{$('shStatus').textContent=t};const shProg=p=>{$('shBar').style.display=p==null?'none':'block';$('shBar').firstElementChild.style.width=(p||0)+'%'};
 async function getImg(url,params,tries=2){let last;
  for(let k=0;k<tries;k++){try{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),90000);
@@ -172,7 +177,7 @@ async function getImg(url,params,tries=2){let last;
  throw last}
 async function getJSON(url,params){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),60000);
  const r=await fetch(url,{method:'POST',body:new URLSearchParams({...(params||{}),f:'json'}),signal:ac.signal});clearTimeout(t);return r.json()}
-const NICE=[1000,1250,2000,2500,5000,7500,8000,10000,12500,15000,20000,25000,40000,50000,75000,100000,150000,200000];
+const NICE=[1000,1250,2000,2500,5000,7500,8000,10000,11000,12000,12500,15000,20000,25000,30000,35000,40000,50000,60000,75000,100000,150000,200000];
 const niceScale=s=>NICE.find(n=>n>=s)||Math.ceil(s/50000)*50000;
 const legendCache={};
 async function svcLegend(svc){if(!legendCache[svc])legendCache[svc]=getJSON(PP+svc+'/MapServer/legend',{});return legendCache[svc]}

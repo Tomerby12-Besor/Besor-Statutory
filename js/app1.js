@@ -44,7 +44,7 @@ let LUSRC={u:SVC,l:'show:4'};
 function refreshLU(){if(!map.hasLayer(LU))return;const b=map.getBounds(),s=map.getSize(),P=L.CRS.EPSG3857;const sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
  LU.setUrl(LUSRC.u+'export?'+new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:LUSRC.l,dpi:96,f:'image'}));LU.setBounds(b)}
 map.on('moveend zoomend resize overlayadd',refreshLU);
-const plansLayer=L.featureGroup().addTo(map), natLayer=L.featureGroup(), bndLayer=L.featureGroup().addTo(map), drawn=new L.FeatureGroup().addTo(map);
+const plansLayer=L.featureGroup().addTo(map), natLayer=L.featureGroup().addTo(map), bndLayer=L.featureGroup().addTo(map), drawn=new L.FeatureGroup().addTo(map);
 const lc=L.control.layers(null,{'ייעודי קרקע (XPLAN)':LU,'תכניות בתחום':plansLayer,'ארציות ומחוזיות (מפות מפתח)':natLayer,'גבול התכנית':bndLayer},{position:'topleft'}).addTo(map);
 /* quick toolbar: basemap switch + land-use toggle + opacity */
 const tb=L.control({position:'topright'});
@@ -66,7 +66,7 @@ map.on('click',async e=>{
  try{const j=await ags(4,{geometry:c.join(','),geometryType:'esriGeometryPoint',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',outFields:'pl_number,mavat_name,mavat_code,station_desc,last_update_date',returnGeometry:false});
   /* order by precedence: approved first, later approval first; cells that only defer to another plan (995/999) never prevail */
   const pd=n=>{const x=plans.find(p=>p.pl_number===n);return x?apprDate(x):0};
-  const rows=(j.features||[]).map(f=>f.attributes).map(a=>({...a,ap:a.station_desc==='אישור',d:pd(a.pl_number)||a.last_update_date||0,defer:[995,999].includes(+a.mavat_code)}))
+  const rows=(j.features||[]).map(f=>f.attributes).concat(oldAt(c)).map(a=>({...a,ap:a.station_desc==='אישור',d:pd(a.pl_number)||a.last_update_date||0,defer:[995,999].includes(+a.mavat_code)}))
    .sort((a,b)=>(b.ap-a.ap)||(a.defer-b.defer)||(b.d-a.d));
   const win=rows.find(r=>r.ap&&!r.defer);
   luHtml=rows.length?(win?`<b>הייעוד החל כאן:</b> <span class="win">${esc(win.mavat_name)}</span> <span class="hint">לפי <span class="ltr">${esc(win.pl_number)}</span>, התכנית המאושרת המאוחרת בנקודה</span>`:'<b>אין ייעוד מאושר מקוון בנקודה</b>')+

@@ -118,7 +118,7 @@ async function run(){
   let {p,simp}=qbase();
   const ids=(await ags(1,{...p,returnIdsOnly:true})).objectIds||[];
   ({p,simp}=qbase());lastP=p;
-  if(!ids.length&&!RAMI.length){setStatus('לא נמצאו תכניות בתחום');prog(null);$('go').disabled=false;return}
+  if(!ids.length&&!oldNear().length){setStatus('לא נמצאו תכניות בתחום');prog(null);$('go').disabled=false;return}
   const B=useJsonp?60:150, feats=[];
   for(let i=0;i<ids.length;i+=B){
    setStatus(`שולף נתוני תכניות ${Math.min(i+B,ids.length)} מתוך ${ids.length}…`);prog(5+70*i/ids.length);
@@ -145,7 +145,7 @@ async function run(){
     plans.push({id:'n'+a.OBJECTID,src:'nikuz',geo,ringsITM:f.geometry&&f.geometry.rings,cat:'ok',nat:false,ovPct:ovOf(geo),pl_number:num||'מפעל ניקוז',pl_name:'מפעל ניקוז: '+(a['שם_תכ']||a['שם_נח']||''),stage:'מאושר לפי חוק הניקוז',station_desc:'אישור',dateSort:a['שנה']?Date.UTC(a['שנה'],0,1):0,date:String(a['פרסו_1']||a['שנה']||'').trim(),type:'מפעל ניקוז (חוק הניקוז)',town:'רשות ניקוז '+(a['שם_רנ']||''),area:a.Shape_Area?a.Shape_Area/1000:null,luOver:'',pl_url:''})})
   }catch(e){console.warn(e)}
   if($('lu').checked){setStatus('שולף ייעודי קרקע בחפיפה…');prog(85);try{await landUses(p)}catch(e){console.warn(e);toast('לא ניתן היה לשלוף ייעודי קרקע')}}
-  ramiPush();ramiList();rankStrength();drawPlans();render();prog(null);
+  oldPush();rankStrength();drawPlans();render();prog(null);
   if($('lu').checked&&!focusOn&&!map.hasLayer(LU)){LU.addTo(map);$('luOn').checked=true;refreshLU()}
   if($('lu').checked){try{const bb=L.geoJSON(boundary).getBounds(),a=toITM([bb.getWest(),bb.getSouth()]),b=toITM([bb.getEast(),bb.getNorth()]);const cj=await ags(4,{geometry:[a[0],a[1],b[0],b[1]].join(','),geometryType:'esriGeometryEnvelope',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',returnCountOnly:true});if(cj&&cj.count===0){luMissing=true;toast('XPLAN לא מחזיר כרגע ייעודי קרקע לאזור הזה.')}else luMissing=false}catch(e){}}
   $('lgCard').hidden=false;
@@ -168,6 +168,7 @@ async function landUses(p){
 /* ---------- map drawing ---------- */
 let lyrById={},selNat=null;
 function drawPlans(){
+ drawOldLU();
  plansLayer.clearLayers();natLayer.clearLayers();if(selNat){map.removeLayer(selNat);selNat=null}lyrById={};
  [...plans].sort((a,b)=>(b.geo?turf.area(b.geo):0)-(a.geo?turf.area(a.geo):0)).forEach(x=>{if(!x.geo)return;
   const c=x.nat?COL.nat:COL[x.cat];
