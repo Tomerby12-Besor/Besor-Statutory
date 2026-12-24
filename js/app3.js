@@ -107,7 +107,8 @@ $('pro').onclick=async()=>{
   for(let i=0;i<ids.length;i+=B){prog(5+85*i/Math.max(1,ids.length));setStatus(`שולף ייעודי קרקע ${Math.min(i+B,ids.length)} מתוך ${ids.length}…`);
    const j=await ags(4,{objectIds:ids.slice(i,i+B).join(','),outFields:'pl_number,pl_name,mavat_code,mavat_name,num,legal_area,station_desc,last_update_date',returnGeometry:true,outSR:2039,geometryPrecision:2});
    cells.push(...(j.features||[]))}
-  const catOf={};plans.forEach(x=>{if(x.src==='xplan')catOf[x.pl_number]=CATN[x.cat]});
+  plans.filter(x=>x.src==='rami').forEach(x=>x.cells.forEach(c=>cells.push({geometry:{rings:c.rings},attributes:{pl_number:c.pl,pl_name:x.pl_name,mavat_code:null,mavat_name:c.use,num:c.num,legal_area:null,station_desc:x.stage}})));
+  const catOf={};plans.forEach(x=>{if(x.src==='xplan'||x.src==='rami')catOf[x.pl_number]=CATN[x.cat]});
   const good=cells.filter(f=>f.geometry&&f.geometry.rings&&f.geometry.rings.length);
   addShp(dir,'xplan_landuse',good.map(f=>({rings:f.geometry&&f.geometry.rings,p:f.attributes})),[
    F('PL_NUMBER','C',40,a=>a.pl_number),F('PL_NAME','C',254,a=>a.pl_name),F('PL_CAT','C',30,a=>catOf[a.pl_number]||''),F('PL_STATUS','C',80,a=>a.station_desc),
@@ -126,8 +127,8 @@ $('pro').onclick=async()=>{
   dir.file('xplan_plans_table.xlsx',XLSX.write(buildWB(),{type:'array',bookType:'xlsx'}));
   const buf=+$('buf').value||0;
   dir.file('README.txt','﻿'+[`חבילת XPLAN ל-ArcGIS Pro – ${bndName}`,`נשלף מ-XPLAN (מנהל התכנון) בתאריך ${fmtD(Date.now())}${buf?`, חיץ ${buf} מ'`:''}. קואורדינטות: רשת ישראל החדשה (ITM, EPSG:2039).`,'',
-   'קבצים:',`  boundary.shp       – גבול התכנית`,`  xplan_plans.shp    – קווים כחולים של ${geoPlans.length} תכניות (מקוונות + מפעלי ניקוז), עם מצב, שלב, תאריכים, ייעוד בחפיפה, % בתחום וקישור למבא"ת`,
-   `  xplan_landuse.shp  – ${good.length} תאי שטח של ייעודי קרקע מכל התכניות שחופפות לתחום (הפוליגונים המלאים, לא חתוכים לגבול)`,'  *.lyrx             – סימבולוגיה: ייעודי קרקע בצבעי XPLAN, קווים כחולים לפי מצב, גבול באדום','  xplan_plans_table.xlsx – כל התכניות, כולל תמ"א / תמ"מ / תת"ל (שאין להן גבול בשכבות)','',
+   'קבצים:',`  boundary.shp       – גבול התכנית`,`  xplan_plans.shp    – קווים כחולים של ${geoPlans.length} תכניות (מקוונות, מפעלי ניקוז, ארציות/מחוזיות ממפות המפתח ותכניות שנוספו מרמ"י), עם מצב, שלב, תאריכים, ייעוד בחפיפה, % בתחום וקישור למבא"ת`,
+   `  xplan_landuse.shp  – ${good.length} תאי שטח של ייעודי קרקע מכל התכניות שחופפות לתחום (הפוליגונים המלאים, לא חתוכים לגבול)`,'  *.lyrx             – סימבולוגיה: ייעודי קרקע בצבעי XPLAN, קווים כחולים לפי מצב, גבול באדום','  xplan_plans_table.xlsx – כל התכניות, כולל תמ"א / תמ"מ / תת"ל','',
    'פתיחה ב-ArcGIS Pro:','  1. חלצו את התיקייה (Extract All) למקום קבוע.','  2. גררו את שלושת קבצי ה-shp למפה.',
    '  3. לכל שכבה: לחצן ימני > Symbology > בתפריט ☰ בחלונית > Import symbology > בחרו את קובץ ה-lyrx התואם (Symbology Fields: MAVAT_CODE / CATEGORY).',
    '     לחלופין: כלי Apply Symbology From Layer עם קובץ ה-lyrx.','  4. לחיתוך ייעודי הקרקע לגבול התכנית: הכלי Pairwise Clip עם boundary.','',

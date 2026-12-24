@@ -118,7 +118,7 @@ async function run(){
   let {p,simp}=qbase();
   const ids=(await ags(1,{...p,returnIdsOnly:true})).objectIds||[];
   ({p,simp}=qbase());lastP=p;
-  if(!ids.length){setStatus('לא נמצאו תכניות בתחום');prog(null);$('go').disabled=false;return}
+  if(!ids.length&&!RAMI.length){setStatus('לא נמצאו תכניות בתחום');prog(null);$('go').disabled=false;return}
   const B=useJsonp?60:150, feats=[];
   for(let i=0;i<ids.length;i+=B){
    setStatus(`שולף נתוני תכניות ${Math.min(i+B,ids.length)} מתוך ${ids.length}…`);prog(5+70*i/ids.length);
@@ -132,17 +132,20 @@ async function run(){
    return {...a,id:'x'+a.objectid,src:'xplan',geo,ringsITM:f.geometry&&f.geometry.rings,cat,nat,ovPct:ovOf(geo),stage:a.internet_short_status||a.station_desc||'',dateSort:d||0,date:fmtD(d),type:a.entity_subtype_desc||'',town:a.plan_county_name||a.jurstiction_area_name||'',area:a.pl_area_dunam,luOver:''}});
   if(simp)plans=plans.filter(x=>{try{return !x.geo||turf.booleanIntersects({type:'Feature',geometry:x.geo,properties:{}},bTest)}catch(e){return true}});
   setStatus('שולף תמ"א / תמ"מ / תת"ל ומפעלי ניקוז…');prog(80);
-  try{const seen=new Set();
-   for(const [l,tp] of [[1,'תמ"א'],[4,'תמ"מ'],[7,'תת"ל']]){const j=await ags('plan_index/MapServer/'+l,{...p,outFields:'*',returnGeometry:false});
-    (j.features||[]).forEach(f=>{const a=f.attributes,num=(String(a.adress||'').trim()||a.label||'').replace(/\s+/g,' '),key=num+'|'+a.name;if(seen.has(key))return;seen.add(key);
-     const st=String(a.status||'');plans.push({id:'i'+l+'_'+a.FID,src:'index',geo:null,cat:/מאושר/.test(st)?'ok':/נדח|בוטל/.test(st)?'rej':'proc',nat:true,ovPct:null,pl_number:num,pl_name:a.name+(a.tasrit&&a.tasrit.trim()?' ('+a.tasrit.trim()+')':''),stage:st,station_desc:st,dateSort:0,date:'',type:tp+' (מפת מפתח)',town:'',area:null,luOver:'',pl_url:''})})}
+  try{const seen=new Map();
+   for(const [l,tp] of [[1,'תמ"א'],[4,'תמ"מ'],[7,'תת"ל']]){const j=await ags('plan_index/MapServer/'+l,{...p,outFields:'*',returnGeometry:true,outSR:2039,maxAllowableOffset:5,geometryPrecision:1});
+    (j.features||[]).forEach(f=>{const a=f.attributes,num=(String(a.adress||'').trim()||a.label||'').replace(/\s+/g,' '),key=num+'|'+a.name;const rg=f.geometry&&f.geometry.rings||[];
+     /* one plan may span several sheets: join their outlines */
+     if(seen.has(key)){const o=seen.get(key);o.ringsITM=[...(o.ringsITM||[]),...rg];return}
+     const st=String(a.status||''),o={id:'i'+l+'_'+a.FID,src:'index',geo:null,ringsITM:rg,cat:/מאושר/.test(st)?'ok':/נדח|בוטל/.test(st)?'rej':'proc',nat:true,ovPct:null,pl_number:num,pl_name:a.name+(a.tasrit&&a.tasrit.trim()?' ('+a.tasrit.trim()+')':''),stage:st,station_desc:st,dateSort:0,date:'',type:tp+' (מפת מפתח)',town:'',area:null,luOver:'',pl_url:''};seen.set(key,o);plans.push(o)})}
+   for(const o of seen.values()){if(!o.ringsITM.length){o.ringsITM=null;continue}o.geo=esriToGeo({rings:o.ringsITM});o.ovPct=ovOf(o.geo)}
   }catch(e){console.warn(e);toast('לא ניתן היה לשלוף תכניות ארציות/מחוזיות')}
   try{const j=await ags('tochniot_mifalei_nikuz_hok_hanikuz/MapServer/0',{...p,outFields:'*',returnGeometry:true,outSR:2039,maxAllowableOffset:2});
    (j.features||[]).forEach(f=>{const a=f.attributes,geo=esriToGeo(f.geometry),num=String(a['מס_תו']||'').trim();
     plans.push({id:'n'+a.OBJECTID,src:'nikuz',geo,ringsITM:f.geometry&&f.geometry.rings,cat:'ok',nat:false,ovPct:ovOf(geo),pl_number:num||'מפעל ניקוז',pl_name:'מפעל ניקוז: '+(a['שם_תכ']||a['שם_נח']||''),stage:'מאושר לפי חוק הניקוז',station_desc:'אישור',dateSort:a['שנה']?Date.UTC(a['שנה'],0,1):0,date:String(a['פרסו_1']||a['שנה']||'').trim(),type:'מפעל ניקוז (חוק הניקוז)',town:'רשות ניקוז '+(a['שם_רנ']||''),area:a.Shape_Area?a.Shape_Area/1000:null,luOver:'',pl_url:''})})
   }catch(e){console.warn(e)}
   if($('lu').checked){setStatus('שולף ייעודי קרקע בחפיפה…');prog(85);try{await landUses(p)}catch(e){console.warn(e);toast('לא ניתן היה לשלוף ייעודי קרקע')}}
-  rankStrength();drawPlans();render();prog(null);
+  ramiPush();ramiList();rankStrength();drawPlans();render();prog(null);
   if($('lu').checked&&!focusOn&&!map.hasLayer(LU)){LU.addTo(map);$('luOn').checked=true;refreshLU()}
   if($('lu').checked){try{const bb=L.geoJSON(boundary).getBounds(),a=toITM([bb.getWest(),bb.getSouth()]),b=toITM([bb.getEast(),bb.getNorth()]);const cj=await ags(4,{geometry:[a[0],a[1],b[0],b[1]].join(','),geometryType:'esriGeometryEnvelope',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',returnCountOnly:true});if(cj&&cj.count===0){luMissing=true;toast('XPLAN לא מחזיר כרגע ייעודי קרקע לאזור הזה.')}else luMissing=false}catch(e){}}
   $('lgCard').hidden=false;
@@ -163,15 +166,17 @@ async function landUses(p){
  plans.forEach(x=>{x.luOver=map2[x.pl_number]?[...map2[x.pl_number]].join(', '):''})}
 
 /* ---------- map drawing ---------- */
-let lyrById={};
+let lyrById={},selNat=null;
 function drawPlans(){
- plansLayer.clearLayers();lyrById={};
+ plansLayer.clearLayers();natLayer.clearLayers();if(selNat){map.removeLayer(selNat);selNat=null}lyrById={};
  [...plans].sort((a,b)=>(b.geo?turf.area(b.geo):0)-(a.geo?turf.area(a.geo):0)).forEach(x=>{if(!x.geo)return;
   const c=x.nat?COL.nat:COL[x.cat];
   const l=L.geoJSON(x.geo,{style:{color:c,weight:1.2,opacity:.8,fillColor:c,fillOpacity:.03,dashArray:x.nat?'4 4':null}});
-  l.on('click',()=>select(x.id,false));l.addTo(plansLayer);lyrById[x.id]=l});
+  l.on('click',()=>select(x.id,false));
+  /* index-map outlines can cover the whole country: separate layer, off by default, line only */
+  if(x.src==='index'){l.setStyle({fill:false});l.addTo(natLayer)}else l.addTo(plansLayer);lyrById[x.id]=l});
  bndLayer.bringToFront?.();bndLayer.eachLayer(l=>l.bringToFront&&l.bringToFront())}
-function select(id,zoom){selId=id;render();const l=lyrById[id];if(l){if(zoom){map.fitBounds(l.getBounds(),{maxZoom:16});const x=plans.find(p=>p.id===id);if(x)L.popup({maxWidth:340}).setLatLng(l.getBounds().getCenter()).setContent(`<div dir="rtl" class="pp"><b>${esc(x.pl_number)}</b><br>${esc(x.pl_name)}<br>${esc(CATN[x.cat])} · ${esc(x.stage)} ${esc(x.date)}${x.pl_url?`<br><a href="${esc(x.pl_url)}" target="_blank" rel="noopener">פתח במבא"ת</a>`:''}</div>`).openOn(map)}
+function select(id,zoom){selId=id;render();const l=lyrById[id];if(selNat){map.removeLayer(selNat);selNat=null}if(l){if(natLayer.hasLayer(l)&&!map.hasLayer(natLayer))(selNat=l).addTo(map);if(zoom){map.fitBounds(l.getBounds(),{maxZoom:16});const x=plans.find(p=>p.id===id);if(x)L.popup({maxWidth:340}).setLatLng(l.getBounds().getCenter()).setContent(`<div dir="rtl" class="pp"><b>${esc(x.pl_number)}</b><br>${esc(x.pl_name)}<br>${esc(CATN[x.cat])} · ${esc(x.stage)} ${esc(x.date)}${x.pl_url?`<br><a href="${esc(x.pl_url)}" target="_blank" rel="noopener">פתח במבא"ת</a>`:''}</div>`).openOn(map)}
  Object.values(lyrById).forEach(o=>o.setStyle({weight:1.5}));l.setStyle({weight:4})}
  const tr=document.querySelector(`tr[data-id="${CSS.escape(id)}"]`);if(tr&&!zoom)tr.scrollIntoView({block:'nearest'})}
 
@@ -190,7 +195,7 @@ function render(){
  $('tb').innerHTML=rows.length?rows.map(x=>`<tr data-id="${esc(x.id)}" class="${x.id===selId?'sel':''}"><td class="num">${esc(x.pl_number)}</td><td>${esc(x.pl_name)}<div class="obj">${esc((x.pl_objectives||'').split('^')[1]||'').slice(0,220)}</div></td>
   <td><span class="tag ${x.cat}">${esc(CATN[x.cat])}</span>${x.nat?'<div class="hint">ארצית/מחוזית</div>':''}</td><td>${esc(x.stage)}</td><td class="dt">${esc(x.date)}</td><td>${esc(x.type)}</td><td>${esc(x.town)}</td><td>${esc(x.luOver)}</td>
   <td class="dt">${x.ovPct==null?'':x.ovPct.toFixed(x.ovPct<1?2:0)+'%'}</td><td class="dt">${x.area==null?'':Number(x.area).toLocaleString('he-IL',{maximumFractionDigits:1})}</td>
-  <td>${x.pl_url?`<a href="${esc(x.pl_url)}" target="_blank" rel="noopener">מבא"ת</a>`:''}</td><td>${x.ringsITM?`<button class="cmpb sec${cmpSet.has(x.id)?' on':''}" data-c="${esc(x.id)}" title="הוסף / הסר מההשוואה">${cmpSet.has(x.id)?'✓ בהשוואה':'השווה'}</button>`:''}</td></tr>`).join(''):'<tr><td colspan="12" class="empty">אין תכניות לסינון הזה</td></tr>'}
+  <td>${x.pl_url?`<a href="${esc(x.pl_url)}" target="_blank" rel="noopener">מבא"ת</a>`:x.planId?`<a href="https://www.govmap.gov.il/?app=app07&ma=${esc(x.planId)}" target="_blank" rel="noopener">GovMap</a>`:`<a href="#" data-ext="mavat" data-num="${esc(x.pl_number)}" title="מעתיק את המספר ופותח את החיפוש">חפש במבא"ת</a>`}</td><td>${x.ringsITM?`<button class="cmpb sec${cmpSet.has(x.id)?' on':''}" data-c="${esc(x.id)}" title="הוסף / הסר מההשוואה">${cmpSet.has(x.id)?'✓ בהשוואה':'השווה'}</button>`:''}</td></tr>`).join(''):'<tr><td colspan="12" class="empty">אין תכניות לסינון הזה</td></tr>'}
 $('tb').onclick=e=>{const cb=e.target.closest('.cmpb');if(cb){compareById(cb.dataset.c);return}if(e.target.closest('a'))return;const tr=e.target.closest('tr[data-id]');if(tr)select(tr.dataset.id,true)};
 document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=sortK===k?-sortDir:1;sortK=k;render()});
 $('fcat').onchange=render;$('q').oninput=render;

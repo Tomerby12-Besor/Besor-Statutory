@@ -44,8 +44,8 @@ let LUSRC={u:SVC,l:'show:4'};
 function refreshLU(){if(!map.hasLayer(LU))return;const b=map.getBounds(),s=map.getSize(),P=L.CRS.EPSG3857;const sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
  LU.setUrl(LUSRC.u+'export?'+new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:LUSRC.l,dpi:96,f:'image'}));LU.setBounds(b)}
 map.on('moveend zoomend resize overlayadd',refreshLU);
-const plansLayer=L.featureGroup().addTo(map), bndLayer=L.featureGroup().addTo(map), drawn=new L.FeatureGroup().addTo(map);
-const lc=L.control.layers(null,{'ייעודי קרקע (XPLAN)':LU,'תכניות בתחום':plansLayer,'גבול התכנית':bndLayer},{position:'topleft'}).addTo(map);
+const plansLayer=L.featureGroup().addTo(map), natLayer=L.featureGroup(), bndLayer=L.featureGroup().addTo(map), drawn=new L.FeatureGroup().addTo(map);
+const lc=L.control.layers(null,{'ייעודי קרקע (XPLAN)':LU,'תכניות בתחום':plansLayer,'ארציות ומחוזיות (מפות מפתח)':natLayer,'גבול התכנית':bndLayer},{position:'topleft'}).addTo(map);
 /* quick toolbar: basemap switch + land-use toggle + opacity */
 const tb=L.control({position:'topright'});
 tb.onAdd=()=>{const d=L.DomUtil.create('div','mapbar');d.setAttribute('dir','rtl');
@@ -72,7 +72,7 @@ map.on('click',async e=>{
   luHtml=rows.length?(win?`<b>הייעוד החל כאן:</b> <span class="win">${esc(win.mavat_name)}</span> <span class="hint">לפי <span class="ltr">${esc(win.pl_number)}</span>, התכנית המאושרת המאוחרת בנקודה</span>`:'<b>אין ייעוד מאושר מקוון בנקודה</b>')+
    '<div class="hint" style="margin-top:6px">כל הייעודים בנקודה, מהגובר לנגבר:</div><ul>'+rows.map(a=>`<li${a===win?' style="font-weight:700"':''}>${esc(a.mavat_name)} <span class="hint">— <span class="ltr">${esc(a.pl_number)}</span> (${esc(a.station_desc)})</span></li>`).join('')+'</ul>':'<div class="hint">אין ייעוד קרקע מקוון בנקודה זו. ייתכן שחלה כאן תכנית ישנה שאינה מקוונת.</div>'}catch(err){luHtml='<div class="hint">לא ניתן לשלוף ייעודי קרקע</div>'}
  const plHtml=here.length?'<b>תכניות בתחום בנקודה</b><ul>'+here.sort((a,b)=>(a.strength??1e9)-(b.strength??1e9)).map(x=>`<li><a href="#" data-sel="${esc(x.id)}">${esc(x.pl_number)}</a> ${esc(x.pl_name)} <span class="tag ${x.cat}">${esc(CATN[x.cat])}</span>${x.ringsITM?` <a href="#" data-cmp="${esc(x.id)}">השווה</a>`:''}</li>`).join('')+'</ul>':'';
- pop.setContent(`<div dir="rtl" class="pp">${plHtml}${luHtml}<div class="hint">ITM: ${Math.round(c[0])}, ${Math.round(c[1])}</div></div>`);
+ pop.setContent(`<div dir="rtl" class="pp">${plHtml}${luHtml}<div class="hint">ITM: ${Math.round(c[0])}, ${Math.round(c[1])} · <a href="https://www.govmap.gov.il/?c=${Math.round(c[0])},${Math.round(c[1])}&z=8" target="_blank" rel="noopener">פתח ב-GovMap</a></div></div>`);
  setTimeout(()=>{document.querySelectorAll('.pp [data-sel]').forEach(a=>a.onclick=ev=>{ev.preventDefault();select(a.dataset.sel,false)});document.querySelectorAll('.pp [data-cmp]').forEach(a=>a.onclick=ev=>{ev.preventDefault();map.closePopup();addCmp([a.dataset.cmp])})},0)});
 map.addControl(new L.Control.Draw({draw:{polyline:false,circle:false,marker:false,circlemarker:false,rectangle:true,polygon:{allowIntersection:false}},edit:{featureGroup:drawn,edit:false,remove:false}}));
 map.on(L.Draw.Event.CREATED,e=>{drawn.clearLayers();setBoundary({type:'FeatureCollection',features:[e.layer.toGeoJSON()]},'פוליגון שצויר')});
@@ -143,7 +143,8 @@ async function parseGeoFiles(files){
  files=[...files];if(!files.length)throw new Error('לא נבחר קובץ');
  const by=ext=>files.find(f=>f.name.toLowerCase().endsWith(ext));
  const nm=files[0].name.replace(/\.[^.]+$/,'');
- if(by('.zip')){const r=await shp(await by('.zip').arrayBuffer());return {fc:Array.isArray(r)?{type:'FeatureCollection',features:r.flatMap(x=>x.features)}:r,name:nm}}
+ if(by('.zip')){const r=await shp(await by('.zip').arrayBuffer());const kk=Array.isArray(r)&&r.find(x=>/kavim[ _]kchulim/i.test(x.fileName||''));/* ILA package: only the blue line is the boundary */
+  return {fc:kk||(Array.isArray(r)?{type:'FeatureCollection',features:r.flatMap(x=>x.features)}:r),name:nm}}
  if(by('.shp')){const prj=by('.prj')?await by('.prj').text():undefined;const geoms=shp.parseShp(await by('.shp').arrayBuffer(),prj);
   const fc=by('.dbf')?shp.combine([geoms,shp.parseDbf(await by('.dbf').arrayBuffer(),by('.cpg')?await by('.cpg').text():undefined)]):{type:'FeatureCollection',features:geoms.map(g=>({type:'Feature',properties:{},geometry:g}))};
   return {fc,name:nm}}

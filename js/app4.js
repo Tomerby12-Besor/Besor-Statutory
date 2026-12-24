@@ -91,7 +91,7 @@ async function myCells(){const n=selfNum||$('ePl').value.trim();if(!n)return nul
  const cells=(j.features||[]).filter(f=>f.geometry&&+f.attributes.mavat_code!==999).map(f=>({use:f.attributes.mavat_name,code:f.attributes.mavat_code,g:esriToGeo(f.geometry,c=>c)}));
  myCellsC={n,cells};return cells}
 /* all land-use cells (of all plans) touching my plan: fetched once, reused for every comparison */
-async function getAreaCells(){if(areaCells)return areaCells;
+async function getAreaCells(){if(areaCells)return areaCells.concat(ramiCells());
  const A=myArea();const buf=Math.max(0,+$('buf').value||0);
  const p={geometry:esriGeomParam(A.geometry),geometryType:'esriGeometryPolygon',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'mavat_code not in (999)'};if(buf>0){p.distance=buf;p.units='esriSRUnit_Meter'}
  cSet('שולף ייעודי קרקע של התכניות בתחום…');
@@ -99,7 +99,7 @@ async function getAreaCells(){if(areaCells)return areaCells;
  for(let i=0;i<ids.length;i+=B){cProg(5+45*i/Math.max(1,ids.length));cSet(`שולף ייעודי קרקע ${Math.min(i+B,ids.length)} מתוך ${ids.length}…`);
   const j=await ags(4,{objectIds:ids.slice(i,i+B).join(','),outFields:'pl_number,mavat_code,mavat_name',returnGeometry:true,outSR:2039,maxAllowableOffset:0.5,geometryPrecision:2});
   (j.features||[]).forEach(f=>{if(f.geometry)out.push({pl:f.attributes.pl_number,use:f.attributes.mavat_name,code:f.attributes.mavat_code,g:esriToGeo(f.geometry,c=>c)})})}
- areaCells=out;return out}
+ areaCells=out;return out.concat(ramiCells())}
 function compareCalc(x,cells,mine){
  const A=myArea(),aA=areaG(A.geometry);
  const pg=x.ringsITM?esriToGeo({rings:x.ringsITM},c=>c):null,aP=pg?areaG(pg):0;
@@ -121,7 +121,7 @@ function fillCmpSelect(){
 function clearCmpUI(){cmpSet.clear();drawCmpAll(false);cmpLayer.clearLayers();if(!map.hasLayer(plansLayer))plansLayer.addTo(map);$('cRes').innerHTML='';$('cBack').hidden=true;$('cmpBadge').hidden=true}
 $('cGo').onclick=()=>{const v=$('cSel').value;if(v)addCmp([v])};
 $('cSel').onchange=()=>{const v=$('cSel').value;if(v)addCmp([v])};
-$('cAddOv').onclick=()=>addCmp(plans.filter(x=>x.ringsITM&&(x.ovPct||0)>0.01).map(x=>x.id));
+$('cAddOv').onclick=()=>addCmp(plans.filter(x=>x.ringsITM&&x.src!=='index'&&(x.ovPct||0)>0.01).map(x=>x.id));
 $('cBack').onclick=()=>{clearCmpUI();render();if(bndLayer.getLayers().length)map.fitBounds(bndLayer.getBounds(),{padding:[30,30]})};
 function compareById(id){if(cmpSet.has(id))removeCmp(id);else addCmp([id])}
 async function addCmp(ids){

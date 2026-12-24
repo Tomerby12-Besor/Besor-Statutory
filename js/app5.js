@@ -54,7 +54,7 @@ $('cAll').onclick=async()=>{$('cAll').disabled=true;
 const apprDate=x=>x.pl_date_8||x.pl_date_advertise||x.open_date||x.last_update_date||x.dateSort||0;
 const STAGE_RANK={'הכרעה בהתנגדויות / אישור':6,'בהליך אישור':6,'העברה לממשלה לאישור':6,'הפקדה להתנגדויות/השגות':5,'הגשת הערות והשגות':5,'החלטת העברה להערות והשגות':4,'במילוי תנאים להפקדה':3,'בבדיקה תכנונית':2,'תסקיר סביבתי':1,'הכנת תכנית':1};
 const LG_GROUPS=[['ok','מאושרות','מהמאוחרת (גוברת) למוקדמת'],['nik','מפעלי ניקוז מאושרים','לפי חוק הניקוז'],['proc','בהליכי תכנון','מהמתקדמת לפחות מתקדמת'],['rej','נדחו / אחר',''],['nat','ארציות ומחוזיות','מפות מפתח, לעיון']];
-const lgGroup=x=>x.src==='nikuz'?'nik':x.nat?(x.ringsITM&&x.cat!=='rej'?x.cat:'nat'):x.cat;
+const lgGroup=x=>x.src==='nikuz'?'nik':x.src==='index'?'nat':x.nat?(x.ringsITM&&x.cat!=='rej'?x.cat:'nat'):x.cat;
 /* rank: approved by approval date (later prevails), then drainage works, then in-process by stage, then the rest */
 function rankStrength(){
  const g=Object.fromEntries(LG_GROUPS.map((x,i)=>[x[0],i]));

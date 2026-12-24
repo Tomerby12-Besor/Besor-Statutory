@@ -171,6 +171,7 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
     <div class="row sugwrap"><input type="text" id="plnum" placeholder="למשל 625-1510676 או נחל יתנה" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="plSug" aria-expanded="false"><button class="sec" id="plbtn" style="flex:0 0 auto">חפש</button>
     <div class="sug" id="plSug" role="listbox" hidden></div></div>
     <div id="plMsg" class="hint" aria-live="polite"></div>
+    <div class="hint">לא ב-XPLAN? חפשו גם ב: <a href="#" data-ext="rami">רמ"י</a> · <a href="#" data-ext="mavat">מבא"ת</a> · <a href="#" data-ext="govmap">GovMap</a></div>
     <div class="drop" id="drop" tabindex="0" style="margin-top:10px"><b>או גררו קובץ גבול לכאן</b>Shapefile (zip או shp+dbf+prj) · KML/KMZ · GeoJSON · DXF</div>
     <input type="file" id="file" multiple hidden accept=".zip,.shp,.dbf,.prj,.cpg,.shx,.kml,.kmz,.geojson,.json,.dxf">
     <div class="hint">אפשר גם לצייר פוליגון בכלי הציור שבמפה.</div>
@@ -184,6 +185,14 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
     <button id="go" disabled>שלוף תכניות</button>
     <div class="bar" id="bar"><i></i></div>
     <div id="status"></div>
+  </section>
+  <section class="card">
+    <h2>תכניות ישנות מרמ"י</h2>
+    <div class="hint" style="margin-top:0">מחפשים את התכנית ב<a href="#" data-ext="rami" data-num="">אתר רמ"י</a> (לפי מספר, יישוב או גוש), מורידים את קובץ הממ"ג (ZIP) וגוררים אותו לכאן.</div>
+    <div class="drop" id="rmDrop" tabindex="0" role="button" style="margin-top:8px"><b>גררו קובצי ממ"ג לכאן</b>אפשר כמה קבצים יחד</div>
+    <input type="file" id="rmFile" multiple hidden accept=".zip">
+    <div id="rmMsg" class="hint" aria-live="polite"></div>
+    <div id="rmList"></div>
   </section>
   <section class="card" id="lgCard" hidden>
     <h2><span class="n">3</span>מקרא תכניות <span class="hint" id="lgCnt" style="margin:0 auto 0 0"></span></h2>
@@ -310,10 +319,10 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
       <label style="font-weight:400"><input type="checkbox" id="dxPar" checked> גושים וחלקות ב-DXF</label>
       <label style="font-weight:400">גודל טקסט לפי קנה מידה <select id="dxSc" style="width:auto"><option value="500">1:500</option><option value="1250">1:1,250</option><option value="2500" selected>1:2,500</option><option value="5000">1:5,000</option><option value="10000">1:10,000</option></select></label>
     </div>
-    <div class="hint">קובץ ה-DXF ברשת ישראל החדשה (ITM), במטרים, עם שכבה לכל סוג מידע ולכל ייעוד. ייעודים של תכניות שאינן מאושרות ושל התכנית שלכם נמצאים בקובץ בשכבות כבויות. לקבלת DWG: פתחו ב-AutoCAD ובחרו Save As.</div>
+    <div class="hint">קובץ ה-DXF ברשת ישראל החדשה (ITM), במטרים, עם שכבה לכל סוג מידע ולכל ייעוד. ייעודים של תכניות שאינן מאושרות ושל התכנית שלכם, וגבולות ממפות המפתח הארציות, נמצאים בקובץ בשכבות כבויות. לקבלת DWG: פתחו ב-AutoCAD ובחרו Save As.</div>
     <div class="hint">קובץ ה-Word בנוי במבנה הנספחים הסטטוטוריים. חבילת ArcGIS Pro כוללת Shapefiles ב-ITM של הגבול, הקווים הכחולים וייעודי הקרקע, קובצי סימבולוגיה (lyrx) בצבעי XPLAN, טבלת Excel והוראות.</div>
     <h2 style="margin-top:16px">מקורות ומגבלות</h2>
-    <div class="hint">• קווים כחולים וייעודי קרקע של תכניות מקוונות: XPLAN, מנהל התכנון.<br>• תמ"א / תמ"מ / תת"ל: מפות המפתח וקומפילציות של מנהל התכנון.<br>• גושים וחלקות: שכבת החלקות הארצית של המרכז למיפוי ישראל, כפי שמפורסמת ב-ArcGIS Online.<br>• <b>תכניות ישנות שאינן מקוונות לא קיימות בשירותי XPLAN</b>, ויש להשלים אותן ידנית.</div>
+    <div class="hint">• קווים כחולים וייעודי קרקע של תכניות מקוונות: XPLAN, מנהל התכנון.<br>• תמ"א / תמ"מ / תת"ל: מפות המפתח וקומפילציות של מנהל התכנון.<br>• גושים וחלקות: שכבת החלקות הארצית של המרכז למיפוי ישראל, כפי שמפורסמת ב-ArcGIS Online.<br>• <b>תכניות ישנות שאינן מקוונות לא קיימות בשירותי XPLAN</b>. את חלקן אפשר להוסיף מקובצי הממ"ג של רמ"י, ואת השאר יש להשלים ידנית.</div>
   </div>
 </section>
 <div class="toast" id="toast"></div>
@@ -330,13 +339,14 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="js/logo.js?v=9728bb2"></script>
 <script src="js/layer.js?v=9728bb2"></script>
-<script src="js/app1.js?v=9728bb2"></script>
-<script src="js/app2.js?v=9728bb2"></script>
-<script src="js/app3.js?v=9728bb2"></script>
-<script src="js/app4.js?v=9728bb2"></script>
-<script src="js/app5.js?v=20261223"></script>
-<script src="js/app6.js?v=9728bb2"></script>
-<script src="js/app7.js?v=20261223"></script>
+<script src="js/app1.js?v=20261224"></script>
+<script src="js/app2.js?v=20261224"></script>
+<script src="js/app3.js?v=20261224"></script>
+<script src="js/app4.js?v=20261224"></script>
+<script src="js/app5.js?v=20261224"></script>
+<script src="js/app6.js?v=20261224"></script>
+<script src="js/app7.js?v=20261224"></script>
+<script src="js/app8.js?v=20261224"></script>
 
 </body>
 </html>

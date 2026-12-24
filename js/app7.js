@@ -59,19 +59,23 @@ const DXF_RGB={ok:[31,111,209],proc:[224,123,0],rej:[140,140,140],nat:[122,63,16
 function buildDXF({rings,area,plans,cells,parcels,colors,ht}){
  const d=dxfDoc(),clip=g=>{if(!area)return g;try{const x=turf.intersect(Fe(g),area);return x?x.geometry:null}catch(e){return g}};
  /* labels go inside my boundary when the shape reaches it, so they are visible where the user works */
- const label=(layer,g,s,sz)=>{const q=insidePt(clip(g)||g);if(q&&q.w>=sz)d.text(layer,q.p,sz,s)};
+ /* many plans often share one small area: stack colliding labels downwards (layers that start off are stacked on their own) */
+ const placed={};
+ const label=(layer,g,s,sz,grp='on')=>{const q=insidePt(clip(g)||g);if(!q||q.w<sz)return;const L=placed[grp]=placed[grp]||[],w=dxfClean(s).length*sz*.65;let [x,y]=q.p;
+  for(let k=0;k<200;k++){const o=L.find(b=>Math.abs(b.x-x)<(b.w+w)/2&&Math.abs(b.y-y)<(b.h+sz)*.7);if(!o)break;y=o.y-(o.h+sz)*.71}
+  L.push({x,y,w,h:sz});d.text(layer,[x,y],sz,s)};
  const G=r=>esriToGeo({rings:r},c=>c);
  /* fills first, so every line stays on top of them */
- cells.forEach(c=>{const col=colors[String(c.code)]||[200,200,200];
+ cells.forEach(c=>{const col=c.rgb||colors[String(c.code)]||[200,200,200];
   d.hatch(d.layer(`XPLAN_ייעוד_${c.st}_${c.code}_${c.use}`,{rgb:col,off:!c.on}),c.rings,[`תכנית: ${c.pl}`,`ייעוד: ${c.use}`,`תא שטח: ${c.num}`,`סטטוס: ${c.status}`])});
  parcels.forEach(f=>{const a=f.properties;d.poly(d.layer('XPLAN_חלקות',{rgb:[122,74,0],aci:34,lw:13}),ringsForShp(f.geometry),[`גוש: ${a.GUSH_NUM}`,`חלקה: ${a.PARCEL}`,`שטח רשום (מ"ר): ${a.LEGAL_AREA??''}`])});
  cells.forEach(c=>d.poly(d.layer(`XPLAN_ייעוד_${c.st}_קווים`,{rgb:[90,90,90],aci:8,lw:13,off:!c.on}),c.rings,[`תכנית: ${c.pl}`,`ייעוד: ${c.use}`,`תא שטח: ${c.num}`]));
- const kind=x=>x.nat?'nat':x.cat,kn=x=>x.nat?'ארצית-מחוזית':x.src==='nikuz'?'מפעל ניקוז':CATN[x.cat];
- plans.forEach(x=>{const k=kind(x);d.poly(d.layer(`XPLAN_קו כחול_${kn(x)}`,{rgb:DXF_RGB[k],aci:DXF_ACI[k],lw:35,dash:x.nat}),x.ringsITM,[`תכנית: ${x.pl_number}`,`שם: ${x.pl_name}`,`מצב: ${CATN[x.cat]}`,`שלב: ${x.stage}`,`תאריך: ${x.date}`,`קישור: ${x.pl_url||''}`])});
+ const kind=x=>x.nat?'nat':x.cat,kn=x=>x.src==='index'?'ארצית-מחוזית (מפת מפתח)':x.src==='rami'&&!x.nat?CATN[x.cat]+' (רמ-י)':x.nat?'ארצית-מחוזית':x.src==='nikuz'?'מפעל ניקוז':CATN[x.cat];
+ plans.forEach(x=>{const k=kind(x);d.poly(d.layer(`XPLAN_קו כחול_${kn(x)}`,{rgb:DXF_RGB[k],aci:DXF_ACI[k],lw:35,dash:x.nat,off:x.src==='index'}),x.ringsITM,[`תכנית: ${x.pl_number}`,`שם: ${x.pl_name}`,`מצב: ${CATN[x.cat]}`,`שלב: ${x.stage}`,`תאריך: ${x.date}`,`קישור: ${x.pl_url||''}`])});
  d.poly(d.layer('XPLAN_גבול התכנית',{rgb:[208,2,27],aci:1,lw:70}),rings,[bndName]);
  parcels.forEach(f=>label(d.layer('XPLAN_חלקות_טקסט',{rgb:[122,74,0],aci:34}),f.geometry,`${f.properties.GUSH_NUM}/${f.properties.PARCEL}`,ht*.7));
- cells.forEach(c=>label(d.layer(`XPLAN_ייעוד_${c.st}_טקסט`,{rgb:[60,60,60],aci:8,off:!c.on}),G(c.rings),c.use,ht*.8));
- plans.forEach(x=>{const k=kind(x);label(d.layer(`XPLAN_קו כחול_${kn(x)}_טקסט`,{rgb:DXF_RGB[k],aci:DXF_ACI[k]}),G(x.ringsITM),x.pl_number,ht)});
+ cells.forEach(c=>label(d.layer(`XPLAN_ייעוד_${c.st}_טקסט`,{rgb:[60,60,60],aci:8,off:!c.on}),G(c.rings),c.use,ht*.8,c.on?'on':c.st));
+ plans.forEach(x=>{const k=kind(x);label(d.layer(`XPLAN_קו כחול_${kn(x)}_טקסט`,{rgb:DXF_RGB[k],aci:DXF_ACI[k],off:x.src==='index'}),G(x.ringsITM),x.pl_number,ht,x.src==='index'?'idx':'on')});
  const bb=[Infinity,Infinity,-Infinity,-Infinity];rings.forEach(r=>r.forEach(([x,y])=>{bb[0]=Math.min(bb[0],x);bb[1]=Math.min(bb[1],y);bb[2]=Math.max(bb[2],x);bb[3]=Math.max(bb[3],y)}));
  return d.toString(bb)}
 async function dxfCells(p){
@@ -88,10 +92,11 @@ $('dxf').onclick=async()=>{
  try{
   let cells=[],parcels=[];prog(3);
   if($('dxLu').checked){try{cells=await dxfCells(lastP);if(!cells.length)miss.push('XPLAN לא החזיר ייעודי קרקע')}catch(e){console.warn(e);miss.push('ייעודי קרקע לא נשלפו')}}
+  if($('dxLu').checked)plans.filter(x=>x.src==='rami').forEach(x=>x.cells.forEach(c=>{const hex=GC[groupOf(c.use)];cells.push({...c,status:x.stage,st:x.cat==='ok'?'מאושר':x.cat==='proc'?'בהליך':'אחר',on:x.cat==='ok',rgb:[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))})}));
   if($('dxPar').checked){setStatus('שולף גושים וחלקות…');prog(75);
    try{parcels=await fetchParcelsITM(lastP.geometry,lastP.distance?{distance:lastP.distance,units:lastP.units}:{});if(!parcels.length)miss.push('לא נמצאו חלקות')}catch(e){console.warn(e);miss.push('גושים וחלקות לא נשלפו')}}
-  const colors=cells.length?await luColors():{};
-  if(cells.length&&!Object.keys(colors).length)miss.push('צבעי XPLAN לא נשלפו והמילוי אפור');
+  const colors=cells.some(c=>!c.rgb)?await luColors():{};
+  if(cells.some(c=>!c.rgb)&&!Object.keys(colors).length)miss.push('צבעי XPLAN לא נשלפו והמילוי אפור');
   setStatus('בונה קובץ DXF…');prog(88);await sleep(30);
   const geoPlans=plans.filter(x=>x.ringsITM&&x.ringsITM.length),noGeo=plans.length-geoPlans.length;
   if(noGeo)miss.push(`${noGeo} תכניות ללא גבול גיאומטרי לא נכללו`);
