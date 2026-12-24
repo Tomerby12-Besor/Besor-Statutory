@@ -334,18 +334,24 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
 <script src="https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/dist/dxf-parser.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+/* without its libraries or without internet the tool would sit on "loading" for ever: say so instead */
+(function(){var miss=['L','proj4','turf','JSZip'].filter(function(n){return !window[n]});
+ function bar(t){if(document.getElementById('netBar'))return;var d=document.createElement('div');d.id='netBar';d.setAttribute('role','alert');d.style.cssText='background:#b00020;color:#fff;padding:12px 18px;font-weight:700;text-align:center';d.textContent=t;document.body.insertBefore(d,document.body.firstChild)}
+ window.netBar=bar;if(miss.length)bar('הכלי לא נטען, כי הגישה לאינטרנט חסומה בחלון הזה. הורידו את הקובץ למחשב ופתחו אותו ב-Chrome או ב-Edge.')})();
+</script>
 <script src="js/logo.js?v=9728bb2"></script>
 <script src="js/layer.js?v=9728bb2"></script>
-<script src="js/oldplans.js?v=20261225"></script>
-<script src="js/app1.js?v=20261225"></script>
-<script src="js/app2.js?v=20261225"></script>
-<script src="js/app3.js?v=20261225"></script>
-<script src="js/app4.js?v=20261225"></script>
-<script src="js/app5.js?v=20261225"></script>
-<script src="js/app6.js?v=20261225"></script>
-<script src="js/app7.js?v=20261225"></script>
-<script src="js/app8.js?v=20261225"></script>
-<script src="js/app9.js?v=20261225"></script>
+<script src="js/oldplans.js?v=20261226"></script>
+<script src="js/app1.js?v=20261226"></script>
+<script src="js/app2.js?v=20261226"></script>
+<script src="js/app3.js?v=20261226"></script>
+<script src="js/app4.js?v=20261226"></script>
+<script src="js/app5.js?v=20261226"></script>
+<script src="js/app6.js?v=20261226"></script>
+<script src="js/app7.js?v=20261226"></script>
+<script src="js/app8.js?v=20261226"></script>
+<script src="js/app9.js?v=20261226"></script>
 
 </body>
 </html>

@@ -178,19 +178,24 @@ async function parcelMap(C,R,f,scale){
  const [bg,par,gush,st]=await Promise.all([getBase(C,$('shBase').value,ext,R,'גושים וחלקות'),fetchParcelsITM(poly).catch(err('חלקות')),fetchGushITM(poly).catch(err('גושים')),
   $('shStream').checked?ags('TAMA_1/MapServer/35',{...envP(ext),where:'1=1',outFields:'NAME',returnGeometry:true,outSR:2039}).then(j=>j.features||[]).catch(err('נחלים')):[]]);
  clipTo(C,R);put(C,bg,R);const ln=(rs,o)=>strokeRings(C.ctx,rs,M,C.k,o),gr=g=>g.type==='Polygon'?g.coordinates:g.coordinates.flat();
- par.forEach(x=>ln(gr(x.geometry),{color:'#1f5fd0',width:.22*f}));gush.forEach(x=>ln(gr(x.geometry),{color:'#ff0000',width:.75*f}));
+ if(!par.length&&!C.warn.some(w=>/^חלקות/.test(w)))C.warn.push('שרת החלקות לא החזיר חלקות לאזור הזה');
+ /* red blocks first, parcels over them with a white casing: a parcel edge that is also a block edge stays visible */
+ gush.forEach(x=>ln(gr(x.geometry),{color:'#ff0000',width:1.5*f}));
+ par.forEach(x=>ln(gr(x.geometry),{color:'#fff',width:.46*f}));par.forEach(x=>ln(gr(x.geometry),{color:'#0a4fe0',width:.3*f}));
  st.forEach(x=>x.geometry&&x.geometry.paths&&ln(x.geometry.paths,{color:'#1f7bff',width:.6*f}));ln(C.rings,{color:'#ffff00',width:1.1*f});
  /* numbers sit inside the visible part of each block */
  const {ctx,k,D}=C,placed=[[R.x,R.y+R.h-16*f,R.x+60*f,R.y+R.h]],lab=(t,g,size,col,min)=>{let q;try{q=insidePt(g)}catch(e){}if(!q||q.w*1000/scale<min)return;const x=M.x(q.p[0]),y=M.y(q.p[1])+size*.35,w=t.length*size*.6,b=[x-w/2,y-size,x+w/2,y+size*.2];if(b[0]<R.x||b[2]>R.x+R.w||b[1]<R.y||b[3]>R.y+R.h||placed.some(p=>boxHit(p,b)))return;placed.push(b);D.text(t,x,y,{size,bold:true,color:col,halo:true,align:'center',font:'Arial'})};
  const name=a=>String(a.GUSH_NUM)+(a.GUSH_SUFFI?'/'+a.GUSH_SUFFI:'');
  gush.forEach(x=>{const c=turf.bboxClip(x,ext).geometry;if(c.coordinates.length&&c.coordinates[0].length)lab(name(x.properties),c,2.9*f,'#ff0000',5*f)});
  const hits=[];if(A)par.forEach(x=>{try{const i=turf.intersect(Fe(x.geometry),A),a=i?areaG(i.geometry):0;if(a>=1)hits.push({x,a,g:i.geometry})}catch(e){}});
- hits.forEach(h=>lab(String(h.x.properties.PARCEL),h.g,2.3*f,'#1f5fd0',3*f));
+ /* parcels of my plan first, then every other parcel that has room for its number */
+ hits.sort((a,b)=>b.a-a.a).forEach(h=>lab(String(h.x.properties.PARCEL),h.g,2.7*f,'#0a4fe0',2*f));
+ const mine=new Set(hits.map(h=>h.x));par.filter(x=>!mine.has(x)).forEach(x=>{const c=turf.bboxClip(x,ext).geometry;if(c.coordinates.length&&c.coordinates[0].length)lab(String(x.properties.PARCEL),c,1.9*f,'#0a4fe0',2.6*f)});
  const names=new Set();st.forEach(x=>{const n=(x.attributes.NAME||'').trim();if(!n||names.has(n)||!x.geometry)return;let best=null;x.geometry.paths.forEach(p=>{for(let i=0;i+1<p.length;i++){const a=[M.x(p[i][0]),M.y(p[i][1])],b=[M.x(p[i+1][0]),M.y(p[i+1][1])],m=[(a[0]+b[0])/2,(a[1]+b[1])/2],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(m[0]>R.x+12*f&&m[0]<R.x+R.w-12*f&&m[1]>R.y+8*f&&m[1]<R.y+R.h-8*f&&(!best||l>best.l))best={l,m,t:Math.atan2(b[1]-a[1],b[0]-a[0])}}});
   if(!best)return;names.add(n);let t=best.t;if(t>Math.PI/2)t-=Math.PI;if(t<-Math.PI/2)t+=Math.PI;ctx.save();ctx.translate(best.m[0]*k,best.m[1]*k);ctx.rotate(t);ctx.translate(-best.m[0]*k,-best.m[1]*k);D.text((/^(נחל|ואדי)/.test(n)?'':'נחל ')+n,best.m[0],best.m[1]-1.1*f,{size:3*f,bold:true,color:'#0a5cd6',halo:true,align:'center'});ctx.restore()});
  ctx.restore();D.rect(R.x,R.y,R.w,R.h,{lw:.45*f,stroke:'#000'});ticks(C,ext,R,f);
  const by=new Map();hits.forEach(h=>{const n=name(h.x.properties);(by.get(n)||by.set(n,new Set()).get(n)).add(h.x.properties.PARCEL)});
- return {items:[{label:'גבול התכנית',line:'#f2e500',lw:.8*f},{label:'גוש',line:'#ff0000',lw:.7*f},{label:'חלקה',line:'#1f5fd0',lw:.3*f},...(st.length?[{label:'נחל (לפי תמ"א 1)',path:'#1f7bff',lw:.6*f}]:[])],
+ return {items:[{label:'גבול התכנית',line:'#f2e500',lw:.8*f},{label:'גוש',line:'#ff0000',lw:.7*f},{label:'חלקה ומספרה',line:'#0a4fe0',lw:.36*f},...(st.length?[{label:'נחל (לפי תמ"א 1)',path:'#1f7bff',lw:.6*f}]:[])],
   list:[...by].sort((a,b)=>parseInt(a[0])-parseInt(b[0])).map(([g,s])=>`גוש ${g}: ${[...s].sort((a,b)=>a-b).join(', ')}`)}}
 
 /* ---- title strip, as on the authority's sheets ---- */

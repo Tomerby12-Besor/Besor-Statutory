@@ -47,6 +47,7 @@ async function loadMyWorks(){
  const xo=MW.x.map((r,i)=>`<option value="x${i}">${esc(t(r.pl_name))} · ${esc(r.pl_number)}</option>`);
  const ao=MW.a.map((r,i)=>`<option value="a${i}">${esc(t(r['שם_תכ']))} · ${esc(t(r['שנה']))}${t(r['מס_תו'])?' · '+esc(t(r['מס_תו'])):''}</option>`);
  const cur=sel.value;put(og(`XPLAN – בהליך תכנון (${xo.length})`,xo)+og(`XPLAN – מפעלים מאושרים (${ao.length})`,ao),xo.length+ao.length);sel.value=cur;
+ if(x.status!=='fulfilled'&&a.status!=='fulfilled')netBar('אין כרגע חיבור לשרת של XPLAN, ולכן אי אפשר לשלוף תכניות. אם פתחתם את הקובץ בתוך אפליקציה, הורידו אותו ופתחו אותו ב-Chrome או ב-Edge. אחרת נסו שוב בעוד כמה דקות.');
  hint.textContent=(x.status!=='fulfilled'&&a.status!=='fulfilled')?'התכניות מ-XPLAN לא נטענו כרגע (XPLAN לא הגיב). התכניות משכבת הרשות זמינות.':(x.status!=='fulfilled'||a.status!=='fulfilled')?'חלק מהתכניות מ-XPLAN לא נטענו.':'';}
 $('myWorks').addEventListener('change',async e=>{
  const v=e.target.value;if(!v)return;const hint=$('mwHint');hint.classList.remove('err');
