@@ -37,7 +37,7 @@ function auLegend(){const f=map.hasLayer(floodLayer)&&auFlood(),s=map.hasLayer(s
 function auShow(kind,on){const l=kind==='flood'?floodLayer:streamLayer;on?l.addTo(map):map.removeLayer(l);$(kind==='flood'?'flOn':'stOn').checked=on;auDraw();auCheck()}
 /* ---- toolbar ---- */
 {const d=document.querySelector('.mapbar'),n=$('bmNote'),w=document.createElement('span');w.className='auctl';
- w.innerHTML='<span class="sep"></span><label><input type="checkbox" id="flOn" checked> פשט הצפה</label><select id="flSel" aria-label="הסתברות פשט ההצפה" hidden></select><label><input type="checkbox" id="stOn" checked> נחלים</label>';d.insertBefore(w,n);
+ w.innerHTML='<label><input type="checkbox" id="flOn" checked> פשט הצפה</label><select id="flSel" aria-label="הסתברות פשט ההצפה" hidden></select><span class="sep"></span><label><input type="checkbox" id="stOn" checked> נחלים</label>';d.insertBefore(w,n);
  $('flOn').onchange=e=>auShow('flood',e.target.checked);$('stOn').onchange=e=>auShow('streams',e.target.checked);
  $('flSel').onchange=e=>{auPick=e.target.value;auDraw();auCheck()}}
 function auSel(){const s=$('flSel'),f=auFlood();s.hidden=!f;s.innerHTML=AU.flood.map(r=>`<option value="${r.key}"${r===f?' selected':''}>${r.p}%</option>`).join('')}
