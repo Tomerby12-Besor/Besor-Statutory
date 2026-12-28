@@ -105,7 +105,7 @@ def main():
             heads, ps = pages(b, cache); H = [(-k, i) for i, k in look(n, ps) if k == 1 or (k == 0 and not near and d < '2010')]
             if not H: continue
             bad, i = min(H); o = printed(heads)
-            return [int(b['num']), None if o is None else o + i, '/'.join(reversed(b['date'].split('-'))), int(bad == -1)]
+            return [int(re.match(r'\d+', b['num'])[0]), None if o is None else o + i, '/'.join(reversed(b['date'].split('-'))), int(bad == -1)]
     def one(p):
         n, d = p; D = datetime.date.fromisoformat(d); T = datetime.timedelta
         n0[0] += 1

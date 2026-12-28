@@ -7,14 +7,15 @@ const NAT_RE=/^\s*(תמא|תממ|תתל)\s*\/?\s*(\d+(?:\s*\/\s*(?:\d+|[א-ת]{1
 const natKey=x=>{const m=String(/^תמ"?[אמ]_/.test(x.pl_number)?x.pl_name:x.pl_number).replace(/["']/g,'').match(NAT_RE);return m?m[1]+'/'+m[2].replace(/\s/g,''):String(x.pl_number).replace(/["'\s]/g,'')};
 /* the authority writes the numbers from the small part to the large one: 35/1 becomes 1/35 */
 const natLabel=k=>{const p=k.split('/'),t=p.shift();let i=0;while(i<p.length&&/^\d+$/.test(p[i]))i++;return ({'תמא':'תמ"א','תממ':'תמ"מ','תתל':'תת"ל'}[t]||t)+' '+[...p.slice(0,i).reverse(),...p.slice(i)].join('/')};
-function gazetteOf(num){const p=String(num).replace(/["'״׳\s]/g,'').split('/'),r=[...p].reverse(),v=[p,r];
+/* own: the plan's own date. A number read backwards may belong to another plan (4/34/5 and 5/34/4), so entries found in the gazette itself must then share the date */
+function gazetteOf(num,own){const p=String(num).replace(/["'״׳\s]/g,'').split('/'),r=[...p].reverse(),v=[p,r];
  if(/^[א-ת]+$/.test(p[0]))v.push([p[0],...p.slice(1).reverse()]);if(/^[א-ת]$/.test(p[p.length-1]))v.push([...p.slice(0,-1).reverse(),p[p.length-1]]);
- for(const q of v){const g=GAZETTE[q.join('/')];if(g)return g}return null}
+ for(const q of v){const g=GAZETTE[q.join('/')];if(g&&(q===p||!/[yu]/.test(g[3])||g[2]===own))return g}return null}
 const dmy=ms=>{const d=new Date(ms);return [d.getUTCDate(),d.getUTCMonth()+1].map(n=>String(n).padStart(2,'0')).join('/')+'/'+d.getUTCFullYear()};
 function statRows(){
  const over=x=>x.ovPct==null||!x.geo||x.ovPct/100*turf.area(x.geo)>=1,main=[],check=[],near=[],proc=[],seen=new Set();
- const mk=(x,num,name,o={})=>{const g=gazetteOf(o.key||num),own=x&&x.dateSort&&x.src!=='nikuz'?dmy(x.dateSort):'',date=g?g[2]:own||(x&&/^\d\d\.\d\d\.\d{4}$/.test(x.date)?x.date.replace(/\./g,'/'):'');
-  return {num,name,ref:o.nat?num:'תכנית '+num,yp:g?g[0]:'',page:g?g[1]:'',date,sort:o.nat?0:x.dateSort||0,clash:g&&own&&own!==g[2]?own:''}};
+ const mk=(x,num,name,o={})=>{const own=x&&x.dateSort&&x.src!=='nikuz'?dmy(x.dateSort):'',g=gazetteOf(o.key||num,own),date=g?g[2]:own||(x&&/^\d\d\.\d\d\.\d{4}$/.test(x.date)?x.date.replace(/\./g,'/'):'');
+  return {num,name,ref:o.nat?num:'תכנית '+num,yp:g?g[0]:'',page:g?g[1]:'',date,sort:o.nat?0:x.dateSort||0,clash:g&&own&&own!==g[2]?own:'',by:g?g[3]:''}};
  const nat=plans.filter(x=>x.nat).map(x=>({x,k:natKey(x)})),new35=nat.some(o=>o.k==='תמא/35/1');
  const N=[mk(null,natLabel('תמא/1'),NAT_NAME['תמא/1'],{nat:1,key:'תמא/1'})],M=[];seen.add('תמא/1');
  for(const {x,k} of nat){if(seen.has(k)||!over(x))continue;seen.add(k);
@@ -45,8 +46,9 @@ function statDoc(){
  b+=wP('לבדיקה לפני הגשה (עמוד זה אינו חלק מהטבלה)',{b:1,brk:1,af:120,sz:26});
  b+=note(`הופק ${dmy(Date.now())} עבור ${bndName}. מקורות: XPLAN, מפות המפתח של מנהל התכנון ותכניות ישנות של רמ"י.`);
  b+=note('סוג היחס והנוסח "כפיפות" הם ברירת מחדל לכל התכניות. תכנית שהתכנית שלכם משנה דורשת יחס אחר, ובתמ"א 1 יש להוסיף את הפרקים הרלוונטיים.');
- if(n)b+=note(`ב-${n} תכניות חסר מספר ילקוט, עמוד או תאריך, והם מסומנים בצהוב. XPLAN אינו כולל מספר ילקוט ועמוד. אפשר להשלים מדף התכנית במבא"ת.`);
- clash.forEach(r=>b+=note(`${r.num}: התאריך בטבלה הוא ${r.date}, לפי הפניה לילקוט במסמך אחר. ב-XPLAN או ברמ"י רשום ${r.clash}.`));
+ if(n)b+=note(`ב-${n} תכניות חסר מספר ילקוט, עמוד או תאריך, והם מסומנים בצהוב. XPLAN אינו כולל מספר ילקוט ועמוד. הם נלקחים מחוברות הילקוט, ומה שלא נמצא שם אפשר להשלים מדף התכנית במבא"ת.`);
+ clash.forEach(r=>b+=note(`${r.num}: התאריך בטבלה הוא ${r.date}, ${/[yu]/.test(r.by)?'תאריך החוברת שבה נמצאה הודעת האישור':'לפי הפניה לילקוט במסמך אחר'}. ב-XPLAN או ברמ"י רשום ${r.clash}.`));
+ const uns=S.main.filter(r=>r.by==='u');if(uns.length)b+=note('מספר התכנית נמצא בחוברת הילקוט מיום האישור, אך לא זוהה בוודאות שזו הודעת האישור עצמה. יש לפתוח את החוברת ולוודא: '+uns.map(r=>`${r.num} (ילקוט ${r.yp}, עמ' ${r.page})`).join(', ')+'.');
  const cov=oldCover();if(!cov)b+=note('הגבול חורג מהאזורים שבהם נאספו תכניות ישנות (שאינן ב-XPLAN), ולכן ייתכן שחסרות בטבלה תכניות ישנות.');else if(cov.missing.length)b+=note('תכניות ישנות סביב הגבול שאין להן קובץ קריא ברמ"י. יש לבדוק ידנית אם הן חלות: '+cov.missing.join(', ')+'.');
  if(S.near.length)b+=note('לא נכללו כי הן רק גובלות בתכנית או נמצאות '+(buf?`עד ${buf} מ' ממנה: `:'לידה: ')+S.near.join(', ')+'.');
  if(S.check.length)b+=wP('תכניות מתאר ארציות ממפות המפתח: יש לבדוק אם הן עדיין חלות או שתמ"א 1 או תמ"א 1/35 החליפו אותן',{b:1,bf:200,af:80,keep:1})+wTable([1950,4020,1160,1160,1381],['מספר תכנית','שם',H[3],H[4],H[5]],S.check.map(r=>[r.num,r.name,r.yp,r.page,r.date]));
