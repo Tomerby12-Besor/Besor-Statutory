@@ -9,7 +9,7 @@ tool in a browser and run in its console, for the services and conditions of loa
 One file per plan plus index.json; the tool loads only what its boundary touches.
 Answers are cached in CACHE_DIR, so a stopped run continues where it was. Needs curl, pyshp and shapely.
 """
-import io, json, re, subprocess, sys, time, zipfile, pathlib
+import io, json, re, struct, subprocess, sys, time, zipfile, zlib, pathlib
 from concurrent.futures import ThreadPoolExecutor
 import shapefile
 from shapely.geometry import Polygon, box as Box
@@ -18,7 +18,7 @@ from shapely.ops import unary_union
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / 'data' / 'old'
 CACHE = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else '/tmp/old_plans')
-CELL, NEAR = 100, 150   # metres: grid of the covered strip, and how far from a work land blocks are searched
+CELL, NEAR, AROUND = 100, 150, 500   # metres: grid of the covered strip; how far from a work land blocks are searched; how far plans are kept
 RMI = 'https://apps.land.gov.il'
 GUSH = 'https://services8.arcgis.com/JcXY3lLZni6BK4El/arcgis/rest/services/%D7%A9%D7%9B%D7%91%D7%AA_%D7%92%D7%95%D7%A9%D7%99%D7%9D/FeatureServer/0/query'
 
@@ -102,7 +102,8 @@ def lyr_names(b):
     return dict(zip(codes, names)) if len(names) == len(codes) else {}
 
 def layer(z, rx):
-    base = next((n[:-4] for n in z.namelist() if re.search(rx + r'\.shp$', n, re.I)), None)
+    low = {n.lower() for n in z.namelist()}
+    base = next((n[:-4] for n in z.namelist() if re.search(rx + r'\.shp$', n, re.I) and n[:-4].lower() + '.dbf' in low), None)
     if not base: return []
     rd = lambda e: io.BytesIO(z.read(next(n for n in z.namelist() if n.lower() == (base + e).lower())))
     for enc in ('utf-8', 'cp1255'):   # files say "ANSI 1255" but some are really UTF-8
@@ -114,10 +115,28 @@ def rings(s):
     p = list(s.parts) + [len(s.points)]
     return [[[round(x, 1), round(y, 1)] for x, y in s.points[a:b]] for a, b in zip(p, p[1:])] if s.points else []
 
+def package(b):
+    """some packages are cut off on the server itself: keep the files that lie whole before the cut"""
+    try: return zipfile.ZipFile(io.BytesIO(b)), False
+    except zipfile.BadZipFile: pass
+    out = io.BytesIO(); n = 0; i = -1
+    with zipfile.ZipFile(out, 'w') as z:
+        while (i := b.find(b'PK\x03\x04', i + 1)) >= 0:
+            if len(b) < i + 30: break
+            fl, how = struct.unpack('<HH', b[i+6:i+10]); crc, cs, us, nl, xl = struct.unpack('<IIIHH', b[i+14:i+30])
+            if fl & 8 or how not in (0, 8): continue
+            d = b[i+30+nl+xl:i+30+nl+xl+cs]
+            try: d = zlib.decompress(d, -15) if how == 8 else d
+            except zlib.error: continue
+            if len(d) == us and zlib.crc32(d) == crc: z.writestr(b[i+30:i+30+nl].decode('cp862', 'replace'), d); n += 1
+    if not n: raise ValueError('cut-off package, nothing usable')
+    return zipfile.ZipFile(out), True
+
 def plan(p):
     mmg = p['documentsSet']['mmg']['path'].replace('\\', '/')
-    z = zipfile.ZipFile(io.BytesIO(curl(RMI + mmg, t=120)))
+    z, cut = package(curl(RMI + mmg, t=120))
     line = [r for s, _ in layer(z, r'kavim[ _]kchulim') for r in rings(s)]
+    if cut and not line: raise ValueError('cut-off package, no blue line')
     if not line or not all(1e5 < x < 3e5 and 35e4 < y < 82e4 for r in line for x, y in r): raise ValueError('no ITM blue line')
     lyr = next((n for n in z.namelist() if n.lower().endswith('.lyr')), None)
     names = lyr_names(z.read(lyr)) if lyr else {}
@@ -127,7 +146,7 @@ def plan(p):
         if rings(s): cells.append(dict(u=names.get(c) or (a.get('YEUD_MEFUR') or '').strip() or f'ייעוד (קוד רמ"י {c})', c=c, n=str(a.get('MIGRASH') or '').strip(), r=rings(s)))
     d = re.match(r'\s*(\d\d)/(\d\d)/(\d\d)', p['statusDate'] or '')
     date = f'{(1900 if int(d[3]) > 40 else 2000) + int(d[3])}-{d[2]}-{d[1]}' if d else ''
-    return dict(id=p['planId'], num=p['planNumber'], name=(p['mahut'] or '').strip(), town=(p['cityText'] or '').strip(), st=p['status'], date=date, r=line, cells=cells)
+    return dict(id=p['planId'], num=p['planNumber'], name=(p['mahut'] or '').strip(), town=(p['cityText'] or '').strip(), st=p['status'], date=date, r=line, cells=cells, **({'cut': 1} if cut and not cells else {}))
 
 DIGITAL = re.compile(r'\d{3}-\d{7}')
 NATIONAL = re.compile(r'(תמ"?[אמ]|תת"?ל)')
@@ -153,20 +172,23 @@ def main():
     print(f'{len(found)} older plans, {len(todo)} with an MMG package', flush=True)
     def one(p):
         try: return cached(f"plan/{p['planId']}.json", lambda: plan(p))
-        except Exception as e: print('SKIP', p['planNumber'], e, flush=True)
+        except Exception as e: print('SKIP', p['planNumber'], str(e)[:120], flush=True)
     with ThreadPoolExecutor(6) as ex: P = {p['id']: p for p in ex.map(one, todo) if p}
     OUT.mkdir(parents=True, exist_ok=True)
     for f in OUT.glob('*.json'): f.unlink()
-    idx, S = [], {}
+    from shapely.strtree import STRtree
+    idx, tree = [], STRtree(G)
     for i, p in P.items():
-        g = S[i] = shape(p['r']); b = [round(v) for v in g.bounds]
+        g = shape(p['r'])
+        if not len(tree.query(g, predicate='dwithin', distance=AROUND)): continue   # same land block, but far from every work
+        b = [round(v) for v in g.bounds]
         idx.append([i, p['num'], *b])
         (OUT / f'{i}.json').write_text(json.dumps({**p, 'r': [pack(r) for r in p['r']], 'cells': [{**c, 'r': [pack(r) for r in c['r']]} for c in p['cells']]}, ensure_ascii=False, separators=(',', ':')), 'utf-8')
     cover = []
     for k, (n, _) in enumerate(W):
         ids = {p['planId'] for g in B[k] for p in R[g]} & set(found)
-        cover.append(dict(n=n, c=cells_of(G[k]), miss=sorted(found[i]['planNumber'] for i in ids if i not in P)))
+        cover.append(dict(n=n, c=cells_of(G[k]), miss=sorted(found[i]['planNumber'] for i in ids if i not in P), part=sorted(P[i]['num'] for i in ids if i in P and P[i].get('cut'))))
     (OUT / 'index.json').write_text(json.dumps(dict(cell=CELL, plans=idx, cover=cover), ensure_ascii=False, separators=(',', ':')), 'utf-8')
-    print(len(P), 'plans,', sum(f.stat().st_size for f in OUT.glob('*.json')) // 1024, 'KB')
+    print(len(P), 'plans read,', len(idx), 'kept,', sum(f.stat().st_size for f in OUT.glob('*.json')) // 1024, 'KB')
 
 if __name__ == '__main__': main()
