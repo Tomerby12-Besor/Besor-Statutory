@@ -23,7 +23,8 @@ async function oldLoad(){oldFail=[];const get=async u=>{for(let k=0;;k++)try{con
 function oldCover(){if(!OLD_IX)return null;const K=OLD_IX.cell,at=(c,i,j)=>{const r=c[j];if(r)for(let k=0;k<r.length;k+=2)if(i>=r[k]&&i<=r[k+1])return true;return false},hit=new Set();
  for(const r of bndRingsITM)for(let n=1;n<r.length;n++){const [ax,ay]=r[n-1],[bx,by]=r[n],m=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/50));
   for(let t=0;t<=m;t++){const i=Math.floor((ax+(bx-ax)*t/m)/K),j=Math.floor((ay+(by-ay)*t/m)/K);let ok=false;OLD_IX.cover.forEach((w,k)=>{if(at(w.c,i,j)){hit.add(k);ok=true}});if(!ok)return null}}
- return {missing:[...new Set([...oldFail,...[...hit].flatMap(k=>OLD_IX.cover[k].miss),...[...hit].flatMap(k=>OLD_IX.cover[k].part.map(n=>n+' (יש רק קו כחול)'))])]}}
+ const have=new Set(plans.filter(x=>x.src==='xplan').flatMap(x=>numKeys(x.pl_number)));
+ return {missing:[...new Set([...oldFail,...[...hit].flatMap(k=>OLD_IX.cover[k].miss).filter(n=>!numKeys(n).some(k=>have.has(k))),...[...hit].flatMap(k=>OLD_IX.cover[k].part.map(n=>n+' (יש רק קו כחול)'))])]}}
 const boxHit=(a,b)=>a[0]<=b[2]&&b[0]<=a[2]&&a[1]<=b[3]&&b[1]<=a[3];
 const bndBox=()=>{let b=[1e12,1e12,-1e12,-1e12];bndRingsITM.forEach(r=>r.forEach(([x,y])=>{b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)]}));return b};
 const oldInBox=b=>OLD.filter(p=>boxHit(p.b,b));
