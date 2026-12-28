@@ -4,7 +4,7 @@ const focusWhere=num=>JSON.stringify({4:`pl_number='${String(num).replace(/'/g,"
 const focusImage=(num,o)=>new ViewImage(m=>viewExport(m,SVC,{layers:'show:4',layerDefs:focusWhere(num)}),o);
 const LG_DEFAULT='<div><i style="background:var(--bnd)"></i>גבול התכנית</div><div><i style="background:var(--ok)"></i>מאושרת</div><div><i style="background:var(--proc)"></i>בהליכי תכנון</div><div><i style="background:var(--rej)"></i>נדחתה / אחר</div><div><i style="background:var(--nat)"></i>ארצית / מחוזית</div>';
 function renderFocusBar(){const items=[...cmpSet.entries()].sort((a,b)=>(a[1].R.x.strength??1e9)-(b[1].R.x.strength??1e9));
- const ml=document.querySelector('.leaflet-control .legend, .legend.leaflet-control');
+ const ml=lg.getContainer();
  if(ml)ml.innerHTML=items.length?'<div><i style="background:var(--bnd)"></i><b>התכנית שלי</b></div>'+items.map(([,v])=>`<div><i style="background:${v.color}"></i><span class="ltr">${esc(v.R.x.pl_number)}</span></div>`).join('')+(focusLU?'<div class="hint" style="margin:2px 0 0">ייעודי קרקע בצבעי XPLAN</div>':''):LG_DEFAULT;
  $('focusBar').hidden=!items.length;if(!items.length)return;
  $('fbText').textContent=`מוצגות ${items.length===1?'תכנית אחת':items.length+' תכניות'} מול התכנית שלך`;
