@@ -35,21 +35,24 @@ $('doc').onclick=()=>{
 
 /* ---------- ArcGIS Pro package (Shapefiles in ITM + .lyrx symbology) ---------- */
 const PRJ='PROJCS["Israel_TM_Grid",GEOGCS["GCS_Israel",DATUM["D_Israel",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",219529.584],PARAMETER["False_Northing",626907.39],PARAMETER["Central_Meridian",35.20451694444445],PARAMETER["Scale_Factor",1.0000067],PARAMETER["Latitude_Of_Origin",31.73439361111111],UNIT["Meter",1.0]]';
-function shpWrite(recs){
- let bb=[Infinity,Infinity,-Infinity,-Infinity];
- const sizes=recs.map(r=>{if(!r.rings||!r.rings.length)return 4;return 44+4*r.rings.length+16*r.rings.reduce((s,x)=>s+x.length,0)});
+/* recs: {rings} (type 5, polygons), {rings: paths} (type 3, lines) or {pt} (type 1) */
+function shpWrite(recs,type=5){
+ let bb=[Infinity,Infinity,-Infinity,-Infinity];if(type===1)recs=recs.map(r=>({...r,rings:[[r.pt]]}));
+ const sizes=recs.map(r=>!r.rings||!r.rings.length?4:type===1?20:44+4*r.rings.length+16*r.rings.reduce((s,x)=>s+x.length,0));
  const shpLen=100+sizes.reduce((s,x)=>s+8+x,0),shxLen=100+8*recs.length;
  const shp=new DataView(new ArrayBuffer(shpLen)),shx=new DataView(new ArrayBuffer(shxLen));
  const rbb=r=>{const b=[Infinity,Infinity,-Infinity,-Infinity];r.rings.forEach(ring=>ring.forEach(([x,y])=>{if(x<b[0])b[0]=x;if(y<b[1])b[1]=y;if(x>b[2])b[2]=x;if(y>b[3])b[3]=y}));return b};
  const boxes=recs.map(r=>r.rings&&r.rings.length?rbb(r):null);
  boxes.forEach(b=>{if(!b)return;bb=[Math.min(bb[0],b[0]),Math.min(bb[1],b[1]),Math.max(bb[2],b[2]),Math.max(bb[3],b[3])]});
  if(!isFinite(bb[0]))bb=[0,0,0,0];
- [[shp,shpLen],[shx,shxLen]].forEach(([v,len])=>{v.setInt32(0,9994);v.setInt32(24,len/2);v.setInt32(28,1000,true);v.setInt32(32,5,true);bb.forEach((x,i)=>v.setFloat64(36+8*i,x,true))});
+ [[shp,shpLen],[shx,shxLen]].forEach(([v,len])=>{v.setInt32(0,9994);v.setInt32(24,len/2);v.setInt32(28,1000,true);v.setInt32(32,type,true);bb.forEach((x,i)=>v.setFloat64(36+8*i,x,true))});
  let o=100;
  recs.forEach((r,i)=>{shx.setInt32(100+8*i,o/2);shx.setInt32(104+8*i,sizes[i]/2);shp.setInt32(o,i+1);shp.setInt32(o+4,sizes[i]/2);o+=8;
   if(sizes[i]===4){shp.setInt32(o,0,true);o+=4;return}
+  shp.setInt32(o,type,true);
+  if(type===1){shp.setFloat64(o+4,r.pt[0],true);shp.setFloat64(o+12,r.pt[1],true);o+=20;return}
   const n=r.rings.reduce((s,x)=>s+x.length,0);
-  shp.setInt32(o,5,true);boxes[i].forEach((x,k)=>shp.setFloat64(o+4+8*k,x,true));shp.setInt32(o+36,r.rings.length,true);shp.setInt32(o+40,n,true);o+=44;
+  boxes[i].forEach((x,k)=>shp.setFloat64(o+4+8*k,x,true));shp.setInt32(o+36,r.rings.length,true);shp.setInt32(o+40,n,true);o+=44;
   let start=0;r.rings.forEach(ring=>{shp.setInt32(o,start,true);o+=4;start+=ring.length});
   r.rings.forEach(ring=>ring.forEach(([x,y])=>{shp.setFloat64(o,x,true);shp.setFloat64(o+8,y,true);o+=16}))});
  return {shp:shp.buffer,shx:shx.buffer}}
@@ -65,7 +68,7 @@ function dbfWrite(rows,fields){
   else if(f.t==='D'&&val){const t=new Date(val);buf.set(enc.encode(''+t.getUTCFullYear()+String(t.getUTCMonth()+1).padStart(2,'0')+String(t.getUTCDate()).padStart(2,'0')),o)}
   o+=f.l})});
  buf[o]=0x1A;return buf.buffer}
-function addShp(folder,name,recs,fields){const {shp,shx}=shpWrite(recs);folder.file(name+'.shp',shp);folder.file(name+'.shx',shx);
+function addShp(folder,name,recs,fields,type=5){const {shp,shx}=shpWrite(recs,type);folder.file(name+'.shp',shp);folder.file(name+'.shx',shx);
  folder.file(name+'.dbf',dbfWrite(recs.map(r=>fields.map(f=>f.g(r.p))),fields));folder.file(name+'.prj',PRJ);folder.file(name+'.cpg','UTF-8')}
 const F=(n,t,l,g,d)=>({n,t,l,g,d});
 /* CIM helpers for .lyrx */
@@ -87,59 +90,50 @@ const uvr=(field,heading,classes,def)=>({type:'CIMUniqueValueRenderer',defaultLa
 async function layerInfo(l){if(!useJsonp){try{return await (await fetch(SVC+l+'?f=json')).json()}catch(e){useJsonp=true}}return jsonp(SVC+l,{})}
 
 let lastP=null;
+/* AutoCAD colour number -> rgb, for the entity layers */
+function aciRGB(n){if(n<10)return [[0,0,0],[255,0,0],[255,255,0],[0,255,0],[0,255,255],[0,0,255],[255,0,255],[0,0,0],[128,128,128],[192,192,192]][n];if(n>249)return [51,91,132,173,214,255].map(v=>[v,v,v])[n-250];
+ const h=(Math.floor(n/10)-1)*15/60,k=n%10,v=[255,204,153,127,76][k>>1],lo=k%2?v/2:0,i=Math.floor(h),f=h-i,up=lo+(v-lo)*f,dn=v-(v-lo)*f;return [[v,up,lo],[dn,v,lo],[lo,v,up],[lo,dn,v],[up,lo,v],[v,lo,dn]][i%6].map(Math.round)}
+/* the Mavat look of a land use as an ArcGIS symbol: stripes, thin lines or cross-hatch over a solid ground */
+function luSym({p,c,f}){const stroke=(col,w)=>({type:'CIMSolidStroke',enable:true,capStyle:'Butt',joinStyle:'Miter',lineStyle3D:'Strip',miterLimit:10,width:w,color:rgb(col)}),h=(col,rot,w,sep,off)=>({type:'CIMHatchFill',enable:true,lineSymbol:{type:'CIMLineSymbol',symbolLayers:[stroke(col,w)]},rotation:rot,separation:sep,offsetX:off||0}),L=[stroke([0,63,255],.4)];
+ if(f)L.push({...stroke(f,3),effects:[{type:'CIMGeometricEffectOffset',method:'Mitered',offset:-1.7,option:'Fast'}]});
+ if(p==='t')c.slice(1).forEach((q,i)=>L.push(h(q,45,8,8*c.length,8*(i+1)*Math.SQRT2)));else if(p==='l')L.push(h(c[1],45,1,10));else if(p==='c')L.push(h(c[1],45,1.4,12),h(c[1],-45,1.4,12));
+ L.push({type:'CIMSolidFill',enable:true,color:rgb(c[0])});return {type:'CIMSymbolReference',symbol:{type:'CIMPolygonSymbol',symbolLayers:L}}}
+const linSym=(c,w)=>({type:'CIMSymbolReference',symbol:{type:'CIMLineSymbol',symbolLayers:[{type:'CIMSolidStroke',enable:true,capStyle:'Round',joinStyle:'Round',lineStyle3D:'Strip',miterLimit:10,width:w,color:rgb(c)}]}});
+const PLAN_F=[F('PL_NUMBER','C',40,o=>o.num),F('PL_NAME','C',254,o=>o.x.pl_name),F('CATEGORY','C',30,o=>CATN[o.x.cat]),F('STAGE','C',80,o=>o.x.stage),F('STATUS','C',80,o=>o.x.station_desc),F('SUBTYPE','C',100,o=>o.x.type),F('TOWN','C',100,o=>o.x.town),F('COMMITTEE','C',150,o=>o.x.ja_concat),
+ F('LANDUSES','C',254,o=>o.x.pl_landuse_string),F('AREA_DUN','N',16,o=>o.x.area,3),F('AREA_M2','N',16,o=>o.fit?o.fit.blue:null,2),F('OVER_PCT','N',8,o=>o.x.ovPct,2),F('DATE_APPR','D',8,o=>o.x.pl_date_8),F('DATE_DEPO','D',8,o=>o.x.depositing_date),F('LAST_UPD','D',8,o=>o.x.last_update_date),F('DATE_TXT','C',30,o=>o.x.date),
+ F('OBJECTIVE','C',254,o=>(o.x.pl_objectives||'').replace(/\s*\^\s*/g,' | ')),F('MAVAT_URL','C',120,o=>o.x.pl_url),F('SOURCE','C',12,o=>o.x.src)];
+const CELL_F=[F('PL_NUMBER','C',40,a=>a.o.num),F('PL_CAT','C',30,a=>CATN[a.o.x.cat]),F('PL_STATUS','C',80,a=>a.status),F('MAVAT_CODE','N',6,a=>a.code,0),F('MAVAT_NAME','C',150,a=>a.use),F('CELL_NUM','C',30,a=>a.num),F('AREA_M2','N',16,a=>Math.abs(a.rings.reduce((s,r)=>s+sgnA(r),0)),2),F('LEGAL_DUN','N',16,a=>a.legal,3)];
+const ENT_F=[F('PL_NUMBER','C',40,a=>a.o.num),F('PL_CAT','C',30,a=>CATN[a.o.x.cat]),F('MAVAT_CODE','N',6,a=>a.code,0),F('MAVAT_NAME','C',150,a=>a.name),F('MAVAT_LYR','C',30,a=>(entDef(a,a.pt)||{}).layer||''),F('MAVAT_BLK','C',30,a=>(entDef(a,a.pt)||{}).block||''),F('ROTATION','N',8,a=>a.rot,1)];
+/* gvul / plan / entity layers of some plans, each with its symbology; tail = '' for all, _NNN for one plan */
+function shpSet(dir,items,tail){const cells=items.flatMap(o=>o.cells.map(c=>({...c,o}))),pick=(k,pt)=>items.flatMap(o=>o[k].map(e=>({...e,o,pt:pt?e.g:undefined,rings:pt?undefined:e.g})));
+ const lay=(nm,recs,f,type,sty)=>{if(!recs.length)return;addShp(dir,nm+tail,recs.map(r=>({rings:r.rings,pt:r.pt,p:r})),f,type);if(sty)dir.file(nm+tail+'.lyrx',sty(nm+tail,recs))};
+ const uniq=(recs,sym)=>{const by=new Map();recs.forEach(r=>{if(r.code!=null&&!by.has(String(r.code)))by.set(String(r.code),r)});return [...by].sort((a,b)=>a[0]-b[0]).map(([v,r])=>({value:v,label:`${v} ${r.use||r.name||''}`,sym:sym(r)}))};
+ lay('gvul',items.filter(o=>o.blue.length).map(o=>({...o,rings:o.blue})),PLAN_F,5,n=>lyrx('קווים כחולים',n,uvr('CATEGORY','מצב התכנית',[{value:CATN.ok,label:CATN.ok,sym:polySym(null,[0,102,204],2)},{value:CATN.proc,label:CATN.proc,sym:polySym(null,[224,123,0],2)},{value:CATN.rej,label:CATN.rej,sym:polySym(null,[140,140,140],1.4)}],polySym(null,[90,90,90],1)),0,'PL_NUMBER'));
+ lay('plan',cells,CELL_F,5,(n,r)=>lyrx('ייעודי קרקע',n,uvr('MAVAT_CODE','ייעוד קרקע',uniq(r,c=>+c.code===999||(!tail&&+c.code===995)?polySym(null,[0,63,255],.4):luSym(c.fill)),polySym([210,210,210],[120,120,120],.3)),0,'MAVAT_NAME'));
+ const aci=(e)=>aciRGB((entDef(e)||{aci:8}).aci);
+ lay('entity_poly',pick('polys'),ENT_F,5,(n,r)=>lyrx('הוראות נוספות - תחומים',n,uvr('MAVAT_CODE','הוראה',uniq(r,e=>polySym(null,aci(e),1.5)),polySym(null,[120,120,120],1)),0,'MAVAT_NAME'));
+ lay('entity_line',pick('lines'),ENT_F,3,(n,r)=>lyrx('הוראות נוספות - קווים',n,uvr('MAVAT_CODE','הוראה',uniq(r,e=>linSym(aci(e),1.2)),linSym([120,120,120],1)),0,'MAVAT_NAME'));
+ lay('entity_point',pick('pts',true),ENT_F,1)}
 $('pro').onclick=async()=>{
  const btn=$('pro');btn.disabled=true;
  try{
-  const zip=new JSZip(),dir=zip.folder('XPLAN_'+((bndName.match(/[0-9][0-9\-\/]{3,}/)||['package'])[0].replace(/\//g,'_')));
-  /* boundary */
-  addShp(dir,'boundary',[{rings:bndRingsITM,p:{name:bndName}}],[F('NAME','C',254,p=>p.name)]);
-  /* plans */
-  const det=plans.filter(isDetailed),detNum=new Set(det.map(x=>x.pl_number)),geoPlans=det.filter(x=>x.ringsITM&&x.ringsITM.length);
-  addShp(dir,'xplan_plans',geoPlans.map(x=>({rings:x.ringsITM,p:x})),[
-   F('SOURCE','C',12,x=>x.src),F('PL_NUMBER','C',40,x=>x.pl_number),F('PL_NAME','C',254,x=>x.pl_name),F('CATEGORY','C',30,x=>CATN[x.cat]),F('NATIONAL','C',3,x=>x.nat?'כן':''),
-   F('STAGE','C',80,x=>x.stage),F('STATUS','C',80,x=>x.station_desc),F('SUBTYPE','C',100,x=>x.type),F('TOWN','C',100,x=>x.town),F('COMMITTEE','C',150,x=>x.ja_concat),
-   F('LU_OVERLAP','C',254,x=>x.luOver),F('LANDUSES','C',254,x=>x.pl_landuse_string),F('OVER_PCT','N',8,x=>x.ovPct,2),F('AREA_DUN','N',16,x=>x.area,3),
-   F('DATE_APPR','D',8,x=>x.pl_date_8),F('DATE_DEPO','D',8,x=>x.depositing_date),F('LAST_UPD','D',8,x=>x.last_update_date),F('DATE_TXT','C',30,x=>x.date),
-   F('OBJECTIVE','C',254,x=>(x.pl_objectives||'').replace(/\s*\^\s*/g,' | ')),F('MAVAT_URL','C',120,x=>x.pl_url),F('MP_ID','N',15,x=>x.mp_id,0)]);
-  /* land use cells */
-  setStatus('שולף פוליגונים של ייעודי קרקע…');prog(5);
-  const ids=(await ags(4,{...lastP,returnIdsOnly:true})).objectIds||[];
-  const cells=[],B=useJsonp?40:100;
-  for(let i=0;i<ids.length;i+=B){prog(5+85*i/Math.max(1,ids.length));setStatus(`שולף ייעודי קרקע ${Math.min(i+B,ids.length)} מתוך ${ids.length}…`);
-   const j=await ags(4,{objectIds:ids.slice(i,i+B).join(','),outFields:'pl_number,pl_name,mavat_code,mavat_name,num,legal_area,station_desc,last_update_date',returnGeometry:true,outSR:2039,geometryPrecision:2});
-   cells.push(...(j.features||[]).filter(f=>detNum.has(f.attributes.pl_number)))}
-  det.filter(x=>x.src==='rami').forEach(x=>x.cells.forEach(c=>cells.push({geometry:{rings:c.rings},attributes:{pl_number:c.pl,pl_name:x.pl_name,mavat_code:null,mavat_name:c.use,num:c.num,legal_area:null,station_desc:x.stage}})));
-  const catOf={};plans.forEach(x=>{if(x.src==='xplan'||x.src==='rami')catOf[x.pl_number]=CATN[x.cat]});
-  const good=cells.filter(f=>f.geometry&&f.geometry.rings&&f.geometry.rings.length);
-  addShp(dir,'xplan_landuse',good.map(f=>({rings:f.geometry&&f.geometry.rings,p:f.attributes})),[
-   F('PL_NUMBER','C',40,a=>a.pl_number),F('PL_NAME','C',254,a=>a.pl_name),F('PL_CAT','C',30,a=>catOf[a.pl_number]||''),F('PL_STATUS','C',80,a=>a.station_desc),
-   F('MAVAT_CODE','N',6,a=>a.mavat_code,0),F('MAVAT_NAME','C',150,a=>a.mavat_name),F('CELL_NUM','C',30,a=>a.num),F('LEGAL_DUN','N',16,a=>a.legal_area,3),F('LAST_UPD','D',8,a=>a.last_update_date)]);
-  /* symbology */
-  setStatus('בונה קבצי סימבולוגיה…');prog(93);
-  let classes=[];
-  try{const info=await layerInfo(4);const present=new Set(good.map(f=>String(f.attributes.mavat_code)));
-   classes=(info.drawingInfo&&info.drawingInfo.renderer&&info.drawingInfo.renderer.uniqueValueInfos||[]).filter(u=>present.has(String(u.value))).map(u=>{const s=u.symbol||{};
-    return {value:u.value,label:u.label||String(u.value),sym:polySym(s.color||[210,210,210],(s.outline&&s.outline.color)||[0,63,255],.3)}})}catch(e){console.warn(e)}
-  dir.file('xplan_landuse.lyrx',lyrx('ייעודי קרקע XPLAN','xplan_landuse',uvr('MAVAT_CODE','ייעוד קרקע',classes,polySym([210,210,210],[120,120,120],.3)),35,'MAVAT_NAME'));
-  dir.file('xplan_plans.lyrx',lyrx('קווים כחולים XPLAN','xplan_plans',uvr('CATEGORY','מצב התכנית',[
-   {value:'מאושרת',label:'מאושרת',sym:polySym(null,[31,111,209],1.5)},{value:'בהליכי תכנון',label:'בהליכי תכנון',sym:polySym(null,[224,123,0],1.5)},{value:'נדחתה / אחר',label:'נדחתה / אחר',sym:polySym(null,[140,140,140],1)}],polySym(null,[90,90,90],1)),0,'PL_NUMBER'));
-  dir.file('boundary.lyrx',lyrx('גבול התכנית','boundary',{type:'CIMSimpleRenderer',patch:'Default',symbol:polySym(null,[208,2,27],2.5)},0,'NAME'));
-  /* table + readme */
-  dir.file('xplan_plans_table.xlsx',XLSX.write(buildWB(det),{type:'array',bookType:'xlsx'}));
-  const buf=+$('buf').value||0;
-  dir.file('README.txt','﻿'+[`חבילת XPLAN ל-ArcGIS Pro – ${bndName}`,`נשלף מ-XPLAN (מנהל התכנון) בתאריך ${fmtD(Date.now())}${buf?`, חיץ ${buf} מ'`:''}. קואורדינטות: רשת ישראל החדשה (ITM, EPSG:2039).`,'',
-   'קבצים:',`  boundary.shp       – גבול התכנית`,`  xplan_plans.shp    – קווים כחולים של ${geoPlans.length} תכניות מפורטות (מקוונות, ותכניות ישנות מרמ"י), עם מצב, שלב, תאריכים, ייעוד בחפיפה, % בתחום וקישור למבא"ת`,
-   `  xplan_landuse.shp  – ${good.length} תאי שטח של ייעודי קרקע מהתכניות המפורטות שחופפות לתחום (הפוליגונים המלאים, לא חתוכים לגבול)`,'  *.lyrx             – סימבולוגיה: ייעודי קרקע בצבעי XPLAN, קווים כחולים לפי מצב, גבול באדום','  xplan_plans_table.xlsx – התכניות המפורטות. תכניות ארציות ומחוזיות אינן בחבילה','',
-   'פתיחה ב-ArcGIS Pro:','  1. חלצו את התיקייה (Extract All) למקום קבוע.','  2. גררו את שלושת קבצי ה-shp למפה.',
-   '  3. לכל שכבה: לחצן ימני > Symbology > בתפריט ☰ בחלונית > Import symbology > בחרו את קובץ ה-lyrx התואם (Symbology Fields: MAVAT_CODE / CATEGORY).',
-   '     לחלופין: כלי Apply Symbology From Layer עם קובץ ה-lyrx.','  4. לחיתוך ייעודי הקרקע לגבול התכנית: הכלי Pairwise Clip עם boundary.','',
-   'הערות:','  • בשכבת ייעודי הקרקע יש חפיפות: לכל תכנית ייעודים משלה. כדאי לסנן לפי PL_NUMBER או PL_STATUS.',
-   '  • לצפייה בשכבות XPLAN המלאות ב-Pro: Add Data > Data From Path:','    https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer',
-   '  • תכניות ישנות שאינן מקוונות אינן כלולות בשירותי XPLAN, ויש להשלים אותן ידנית.'].join('\r\n'));
-  setStatus('אורז קובץ zip…');
-  const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
-  dl(blob,`XPLAN ל-ArcGIS Pro - ${safe(bndName)} - ${stamp()}.zip`);
-  setStatus(`החבילה מוכנה: ${geoPlans.length} תכניות מפורטות, ${good.length} תאי ייעוד קרקע`);
+  const m=await gatherCad(),zip=new JSZip(),dir=zip.folder('XPLAN_'+((bndName.match(/[0-9][0-9\-\/]{3,}/)||['package'])[0].replace(/\//g,'_')));
+  setStatus('בונה Shapefiles…');prog(80);await sleep(20);
+  addShp(dir,'boundary',[{rings:m.rings,p:{name:bndName}}],[F('NAME','C',254,p=>p.name)]);
+  dir.file('boundary.lyrx',lyrx('גבול התכנית שלי','boundary',{type:'CIMSimpleRenderer',patch:'Default',symbol:polySym(null,[208,2,27],2.5)},0,'NAME'));
+  /* oldest first, so newer approved plans are drawn on top */
+  shpSet(dir,[...m.items].reverse(),'');
+  if(m.parcels.length)addShp(dir,'parcels',m.parcels.map(f=>({rings:ringsForShp(f.geometry),p:f.properties})),[F('GUSH_NUM','N',10,a=>a.GUSH_NUM,0),F('PARCEL','N',10,a=>a.PARCEL,0),F('LEGAL_AREA','N',16,a=>a.LEGAL_AREA,2)]);
+  if(m.gush.length)addShp(dir,'gush',m.gush.map(f=>({rings:ringsForShp(f.geometry),p:f.properties})),[F('GUSH_NUM','N',10,a=>a.GUSH_NUM,0)]);
+  m.items.forEach(o=>shpSet(dir.folder('כל תכנית בנפרד').folder(o.dir),[o],'_'+o.file));
+  dir.file('plans_table.xlsx',XLSX.write(buildWB(plans.filter(isDetailed)),{type:'array',bookType:'xlsx'}));
+  const N=packNotes(m);
+  dir.file('קראו אותי.txt','\ufeff'+[`תכנית: ${bndName}`,`הופק: ${stamp()}`,'רשת ישראל החדשה (ITM, EPSG:2039), יחידות במטרים.','',
+   'בתיקייה הראשית, כל התכניות יחד:','- boundary: גבול התכנית שלכם',`- gvul: קווים כחולים של ${m.items.length} תכניות מפורטות, עם מצב, שלב, תאריכים וקישור למבא"ת`,`- plan: ${cnt(m,'cells')} תאי שטח של כל התכניות, עם קוד ושם ייעוד לפי מבא"ת`,'- entity_poly, entity_line, entity_point: תחומים, קווי בניין וסמלים. בשדה MAVAT_LYR שם השכבה לפי מבא"ת','- parcels, gush: חלקות וגושים באזור התכנית שלכם','- plans_table.xlsx: טבלת התכניות','','בתיקייה "כל תכנית בנפרד" יש אותן שכבות לכל תכנית בנפרד.','',
+   'צבעים ב-ArcGIS Pro: גררו את ה-shp למפה, לחצן ימני על השכבה > Symbology > תפריט החלונית > Import symbology, ובחרו את קובץ ה-lyrx באותו שם.','בשכבת plan המשותפת תכניות חופפות זו לזו. סננו לפי PL_NUMBER או PL_CAT.',...N.lines].join('\r\n'));
+  setStatus('אורז קובץ zip…');prog(95);
+  dl(await zip.generateAsync({type:'blob',compression:'DEFLATE'}),`תכניות מפורטות SHP - ${safe(bndName)} - ${stamp()}.zip`);
+  setStatus(`חבילת ה-SHP מוכנה: ${m.items.length} תכניות מפורטות שלמות, ${cnt(m,'cells')} תאי שטח`+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
  }catch(e){console.error(e);setStatus('שגיאה ביצירת החבילה: '+e.message,true)}
  prog(null);btn.disabled=false};
 
