@@ -30,13 +30,13 @@ def ask(**q):
     return [dict(num=x['BookletNum'], date=x['PublishDate'][:10], pdf=x['Document'][0]['FileName'], toc=(x.get('DocSummary') or {}).get('DescriptionHtmlString') or '') for x in out if x.get('Document')]
 
 def between(a, z):
-    """booklets of the days a..z, both included; the server refuses long ranges and leaves out the last day"""
-    out = {}
+    """booklets of the days a..z, both included; the server refuses long ranges, and swaps day and month unless the date is written year first"""
+    out = {}; first = a.isoformat()
     while a <= z:
         b = min(a + datetime.timedelta(7), z + datetime.timedelta(1))
-        out.update({x['num']: x for x in ask(PublishDate_from=a.strftime('%d/%m/%Y'), PublishDate_to=b.strftime('%d/%m/%Y'))}); a = b
+        out.update({x['num']: x for x in ask(PublishDate_from=a.isoformat(), PublishDate_to=b.isoformat())}); a = b
         if b > z: break
-    return list(out.values())
+    return [x for x in out.values() if first <= x['date'] <= z.isoformat()]
 
 def cached(f, fn):
     if f.exists(): return json.loads(f.read_text('utf-8'))
