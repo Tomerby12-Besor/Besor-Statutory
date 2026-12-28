@@ -142,6 +142,8 @@ async function gatherCad(){
   if(!o.blue.length&&o.cells.length<=400){/* no outline at the source: take it from the cells */
    try{const u=unionAll(o.cells.map(c=>Fe(esriToGeo({rings:c.rings},q=>q))));if(u){o.blue=ringsForShp(u.geometry);o.made=true}}catch(e){console.warn(e)}}
   if(!o.blue.length||o.made)miss.push(`${o.num}: ב-XPLAN אין קו כחול לתכנית`+(o.made?', והוא נבנה מהיקף תאי השטח שלה':''));
+  /* a plan that mostly refers to other plans' land uses is kept apart: it would only cover the drawing */
+  {let all=0,w=0;o.cells.forEach(c=>{const a=Math.abs(c.rings.reduce((s,r)=>s+sgnA(r),0));all+=a;if(WIDE_CODES.has(+c.code))w+=a});o.wide=all>0&&w/all>=.8;o.wideShare=all?w/all:0}
   o.fit=o.cells.length&&o.blue.length?fitOf(o.blue,o.cells):null;
   if(o.fit&&!o.made){const tol=Math.min(FIT_TOL,o.fit.gap+.01);o.moved=0;for(let k=0;k<4&&o.fit.gap>.005;k++){o.moved=Math.max(o.moved,alignCells(o.blue,o.cells,tol));o.fit=fitOf(o.blue,o.cells)}}out.push(o)}
  const m={items:out,rings:bndRingsITM,parcels,gush,scale:+$('dxSc').value,miss};if(whole)cadC={src:plans,bnd:bndRingsITM,m};return m}
@@ -195,13 +197,13 @@ const drawMine=(d,m)=>d.poly(d.layer('גבול התכנית שלי',{rgb:[208,2,
 const mmOf=m=>m.scale/1000;
 function buildPlan(m,o,parts,mine){const d=dxfDoc();drawPlan(d,o,mmOf(m),parts);if(mine)drawMine(d,m);return {d,bb:bbItem(o),mm:mmOf(m)}}
 /* the joint drawing: older plans below, newer approved plans on top; plans that are not approved start switched off except their blue line */
-function buildAll(m,{lu=true,par=false}={}){const d=dxfDoc(),mm=mmOf(m),L=[...m.items].reverse();
+function buildAll(m,{lu=true,par=false}={}){const d=dxfDoc(),mm=mmOf(m),L=mainOf(m).reverse();
  for(const p of lu?[['fill'],['entity','view'],['plan','names']]:[])L.forEach(o=>drawPlan(d,o,mm,p,true));
  L.forEach(o=>drawPlan(d,o,mm,['gvul','view'],true));
  const names=[];L.forEach(o=>{const g=o.blue.length&&esriToGeo({rings:o.blue},c=>c),q=g&&insidePt(g);if(!q)return;const ht=6*mm;let [x,y]=q.p;const w=o.num.length*ht*.65;for(let k=0;k<60&&names.some(b=>Math.abs(b.x-x)<(b.w+w)/2&&Math.abs(b.y-y)<ht*1.4);k++)y-=ht*1.5;names.push({x,y,w});
   d.text(d.layer('מספרי תכניות',{aci:7}),[x,y],ht,o.num,o.x.cat==='ok'?152:o.x.cat==='proc'?30:8)});
  if(par)drawParcels(d,m,mm);drawMine(d,m);
- return {d,bb:bbOf([m.rings,...m.items.map(o=>o.blue)]),mm}}
+ return {d,bb:bbOf([m.rings,...L.map(o=>o.blue)]),mm}}
 /* blocks and parcels on the Mavat parcel-file layers */
 function drawParcels(d,m,mm){const t=[{tag:'NUM',y:0,ht:1}];d.block('1601',[],t);d.block('1603',[],t);
  m.parcels.forEach(f=>{const a=f.properties;d.poly(d.layer('1602',{aci:34,lw:13}),ringsForShp(f.geometry),[`גוש: ${a.GUSH_NUM}`,`חלקה: ${a.PARCEL}`,`שטח רשום (מ"ר): ${a.LEGAL_AREA??''}`])});
@@ -210,7 +212,9 @@ function drawParcels(d,m,mm){const t=[{tag:'NUM',y:0,ht:1}];d.block('1601',[],t)
  m.gush.forEach(f=>{const q=insidePt(f.geometry);if(q)d.insert(d.layer('1601',{aci:1}),'1601',q.p,4*mm,{NUM:f.properties.GUSH_NUM})})}
 function buildParcels(m){const d=dxfDoc(),mm=mmOf(m);drawParcels(d,m,mm);drawMine(d,m);return {d,bb:bbOf([m.rings]),mm}}
 function buildMine(m){const d=dxfDoc();d.poly(d.layer('pgvul1',{aci:253,lw:25}),m.rings,[bndName]);return {d,bb:bbOf([m.rings]),mm:mmOf(m)}}
-const cnt=(m,k)=>m.items.reduce((s,o)=>s+o[k].length,0);
+const mainOf=m=>m.items.filter(o=>!o.wide),wideOf=m=>m.items.filter(o=>o.wide);
+const WIDE_DIR='תכניות רוחביות',ONE_DIR='כל תכנית בנפרד',dirOf=o=>o.wide?WIDE_DIR:ONE_DIR;
+const cnt=(m,k)=>mainOf(m).reduce((s,o)=>s+o[k].length,0);
 /* one line per plan: what it holds, and whether its blue line sits on its cells */
 function fitLine(o){const f=o.fit;if(o.made)return `${o.num}: הקו הכחול נבנה מתאי השטח`;if(!f)return `${o.num}: אין מה להשוות`;const n=v=>Math.round(v).toLocaleString('en-US');
  return `${o.num}: קו כחול ${n(f.blue)} מ"ר, סכום תאי השטח ${n(f.cells)} מ"ר, הפרש ${n(f.diff)} מ"ר. `+(f.off?`${f.off} מתוך ${f.n} פינות של הקו הכחול אינן על קו של תא שטח (עד ${f.far>=20?'20 מ\' ויותר':f.far.toFixed(2)+' מ\''})`:'כל פינות הקו הכחול על קווי תאי השטח')+(o.moved>.01?`. תאי השטח הוצמדו לקו הכחול בהזזה של עד ${Math.ceil(o.moved*100)} ס"מ`:'')}
@@ -220,6 +224,6 @@ $('dxf').onclick=async()=>{
  try{const m=await gatherCad();m.scale=+$('dxSc').value;
   setStatus('בונה קובץ DXF…');prog(88);await sleep(30);
   const {d,bb,mm}=buildAll(m,{lu:$('dxLu').checked,par:$('dxPar').checked});dl(new Blob([d.toString(bb,false,mm)],{type:'application/dxf'}),`XPLAN - ${safe(bndName)} - ${stamp()}.dxf`);
-  setStatus(`קובץ ה-DXF מוכן: ${m.items.length} תכניות מפורטות שלמות, ${cnt(m,'cells')} תאי שטח, ${m.parcels.length} חלקות`+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
+  setStatus(`קובץ ה-DXF מוכן: ${mainOf(m).length} תכניות מפורטות שלמות, ${cnt(m,'cells')} תאי שטח, ${m.parcels.length} חלקות`+(wideOf(m).length?` · לא כולל ${wideOf(m).length} תכניות רוחביות, שנמצאות בחבילות DWG ו-SHP`:'')+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
  }catch(e){console.error(e);setStatus('שגיאה ביצירת קובץ ה-DXF: '+e.message,true)}
  prog(null);btn.disabled=false};

@@ -117,10 +117,11 @@ async function run(){
  try{
   const buf=Math.max(0,+$('buf').value||0);
   const qbase=()=>{const {g,simp}=geomParam();const p={geometry:g,geometryType:'esriGeometryPolygon',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1'};if(buf>0){p.distance=buf;p.units='esriSRUnit_Meter'}return {p,simp}};
-  setStatus('מאתר תכניות בתחום…');
+  setStatus('מאתר תכניות בתחום…');const oldReady=oldLoad();
   let {p,simp}=qbase();
   const ids=(await ags(1,{...p,returnIdsOnly:true})).objectIds||[];
   ({p,simp}=qbase());lastP=p;
+  await oldReady;
   if(!ids.length&&!oldNear().length){setStatus('לא נמצאו תכניות בתחום');prog(null);$('go').disabled=false;return}
   const B=useJsonp?60:150, feats=[];
   for(let i=0;i<ids.length;i+=B){

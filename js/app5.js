@@ -22,7 +22,9 @@ function drawCmpAll(fit){
  const vis=[...cmpSet.values()].filter(v=>v.vis).sort((a,b)=>(b.R.x.strength??1e9)-(a.R.x.strength??1e9));
  vis.forEach((v,i)=>{const R=v.R,x=R.x,n=x.pl_number;
   if(focusLU&&x.src==='xplan'){const ov=focusImage(n,{pane:'lu',opacity:op,interactive:false,zIndex:10+i}).addTo(map);focusOv.set(n,ov)}
-  if(R.pg){const g=W(R.pg),noLU=x.src!=='xplan'||!focusLU;
+  /* older plans have no XPLAN picture: draw their own cells */
+  if(focusLU&&x.src==='rami'&&x.cells.length){const ov=L.featureGroup(x.cells.map(c=>L.geoJSON(mapCoords(c.g,toWGS),{pane:'oldlu',interactive:false,style:{color:'#1f4fbf',weight:.4,fillColor:rgbCss(c.rgb),fillOpacity:op,opacity:op}})));ov.setOpacity=o=>ov.eachLayer(l=>l.setStyle({fillOpacity:o,opacity:o}));ov.addTo(map);focusOv.set(n,ov)}
+  if(R.pg){const g=W(R.pg),noLU=!focusOv.has(n);
    L.geoJSON(g,{pane:'ex',interactive:false,style:{color:'#fff',weight:6,opacity:.85,fill:false}}).addTo(cmpLayer);
    L.geoJSON(g,{pane:'ex',style:{color:v.color,weight:3,fill:noLU,fillColor:v.color,fillOpacity:noLU?.18:0}}).bindTooltip(`${esc(n)} · ${esc(x.pl_name)}`,{sticky:true}).addTo(cmpLayer);
    try{const pt=turf.pointOnFeature(Fe(g)).geometry.coordinates;L.marker([pt[1],pt[0]],{pane:'ex',interactive:false,icon:L.divIcon({className:'plan-lbl',html:`<span style="background:${v.color}">${esc(n)}</span>`,iconSize:null})}).addTo(cmpLayer)}catch(e){}}});
@@ -64,7 +66,7 @@ let lgF='all';
 const hlLayer=L.featureGroup().addTo(map);
 function renderLegend(){
  if(!plans.length){$('lgList').innerHTML='';return}
- const vis=x=>lgF==='all'||(lgF==='ok'?['ok','nik'].includes(lgGroup(x)):lgGroup(x)==='proc');
+ const vis=x=>lgF==='all'||(lgF==='det'?isDetailed(x)&&x.cat==='ok':lgF==='ok'?['ok','nik'].includes(lgGroup(x)):lgGroup(x)==='proc');
  const sorted=[...plans].sort((a,b)=>(a.strength??1e9)-(b.strength??1e9));let h='',shown=0;
  for(const [k,t,sub] of LG_GROUPS){const items=sorted.filter(x=>lgGroup(x)===k&&vis(x));if(!items.length)continue;shown+=items.length;
   h+=`<div class="lgh">${esc(t)} <span class="hint">· ${items.length}${sub?' · '+esc(sub):''}</span></div>`+items.map((x,i)=>{const on=cmpSet.has(x.id),c=on?cmpSet.get(x.id).color:null,can=!!x.ringsITM;

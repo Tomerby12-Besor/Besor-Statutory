@@ -42,16 +42,22 @@ map.createPane('lu').style.zIndex=350;map.createPane('ex').style.zIndex=360;
 /* land-use layer rendered by XPLAN's own server (official symbology) */
 /* A server picture of the current view. While a new one is on its way the previous picture stays exactly where it belongs
    and zooms with the map; the two are swapped only once the new one has arrived. */
+const viewImages=new Set();
+function luNote(){const n=document.getElementById('luNote');if(!n)return;const st=[...viewImages].filter(v=>v._map).map(v=>v.state),f=st.filter(s=>s==='fail').length,w=st.includes('wait');
+ n.hidden=!f&&!w;n.classList.toggle('bad',!w&&!!f);n.innerHTML=w?'טוען ייעודי קרקע מ-XPLAN…':f?'XPLAN לא החזיר את ייעודי הקרקע. <button type="button" id="luRetry">נסו שוב</button>':'';
+ const b=document.getElementById('luRetry');if(b)b.onclick=()=>viewImages.forEach(v=>{if(v._map&&v.state==='fail')v.refresh()})}
 const ViewImage=L.Layer.extend({
  initialize(urlOf,o){this.urlOf=urlOf;L.setOptions(this,o)},
  getEvents(){return {moveend:this.later,resize:this.later}},
  onAdd(){this.refresh()},
- onRemove(){clearTimeout(this.t);[this.cur,this.next].forEach(x=>x&&x.remove());this.cur=this.next=null},
+ onRemove(){this.say('');clearTimeout(this.t);[this.cur,this.next].forEach(x=>x&&x.remove());this.cur=this.next=null},
  later(){clearTimeout(this.t);this.t=setTimeout(()=>this.refresh(),200)},
- refresh(){if(!this._map)return this;clearTimeout(this.t);if(this.next)this.next.remove();
+ /* 'wait' while a picture is on its way, 'fail' after three tries: XPLAN is often slow, and an empty map should say why */
+ say(s){this.state=s;luNote()},
+ refresh(k=0){if(!this._map)return this;clearTimeout(this.t);if(this.next)this.next.remove();viewImages.add(this);this.say('wait');
   const m=this._map,n=this.next=L.imageOverlay(this.urlOf(m),m.getBounds(),{...this.options,opacity:0});
-  n.once('load',()=>{if(this.next!==n)return;if(this.cur)this.cur.remove();this.cur=n;this.next=null;n.setOpacity(this.options.opacity)});
-  n.once('error',()=>{if(this.next===n){n.remove();this.next=null}});
+  n.once('load',()=>{if(this.next!==n)return;if(this.cur)this.cur.remove();this.cur=n;this.next=null;n.setOpacity(this.options.opacity);this.say('')});
+  n.once('error',()=>{if(this.next!==n)return;n.remove();this.next=null;if(!this._map)return;if(k<2)this.t=setTimeout(()=>this.refresh(k+1),2500*(k+1));else this.say('fail')});
   n.addTo(m);return this},
  setOpacity(v){this.options.opacity=v;if(this.cur)this.cur.setOpacity(v);return this}});
 const viewExport=(m,base,q)=>{const b=m.getBounds(),s=m.getSize(),P=L.CRS.EPSG3857,sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
@@ -64,7 +70,7 @@ const lc=L.control.layers(null,{'ייעודי קרקע (XPLAN)':LU,'תכניות
 /* quick toolbar: basemap switch + land-use toggle + opacity */
 const tb=L.control({position:'topright'});
 tb.onAdd=()=>{const d=L.DomUtil.create('div','mapbar');d.setAttribute('dir','rtl');
- d.innerHTML='<button type="button" data-b="מפה" class="on">מפה</button><button type="button" data-b="תצ&quot;א">תצ"א</button><span class="sep"></span><label><input type="checkbox" id="luOn"> ייעודי קרקע</label><input type="range" id="luOp" min="10" max="100" value="60" title="שקיפות ייעודי קרקע" aria-label="שקיפות ייעודי קרקע"><span class="sep"></span><label title="מוצג מזום קרוב בלבד"><input type="checkbox" id="parOn"> גושים וחלקות</label><span id="bmNote" class="bmnote"></span>';
+ d.innerHTML='<button type="button" data-b="מפה" class="on">מפה</button><button type="button" data-b="תצ&quot;א">תצ"א</button><span class="sep"></span><label><input type="checkbox" id="luOn"> ייעודי קרקע</label><input type="range" id="luOp" min="10" max="100" value="60" title="שקיפות ייעודי קרקע" aria-label="שקיפות ייעודי קרקע"><span class="sep"></span><label title="מוצג מזום קרוב בלבד"><input type="checkbox" id="parOn"> גושים וחלקות</label><span id="bmNote" class="bmnote"></span><div id="luNote" class="lunote" role="status" hidden></div>';
  L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
  d.querySelectorAll('[data-b]').forEach(bt=>bt.onclick=()=>{setBase(bt.dataset.b);d.querySelectorAll('[data-b]').forEach(x=>x.classList.toggle('on',x===bt))});
  d.querySelector('#luOn').onchange=e=>{if(focusOn){focusLU=e.target.checked;drawCmpAll(false);return}e.target.checked?LU.addTo(map):map.removeLayer(LU)};

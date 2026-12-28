@@ -19,20 +19,6 @@ function buildWB(plans=allPlans()){
 $('xlsx').onclick=()=>XLSX.writeFile(buildWB(),`תכניות XPLAN - ${safe(bndName)} - ${stamp()}.xlsx`);
 $('gj').onclick=()=>{const fc={type:'FeatureCollection',features:plans.filter(x=>x.geo).map(x=>({type:'Feature',geometry:x.geo,properties:{pl_number:x.pl_number,pl_name:x.pl_name,category:CATN[x.cat],national:x.nat,stage:x.stage,status:x.station_desc,date:x.date,type:x.type,town:x.town,landuse_overlap:x.luOver,overlap_pct:x.ovPct==null?null:+x.ovPct.toFixed(2),area_dunam:x.area,mavat:x.pl_url}}))};
  dl(new Blob([JSON.stringify(fc)],{type:'application/geo+json'}),`תכניות XPLAN - ${safe(bndName)} - ${stamp()}.geojson`)};
-$('doc').onclick=()=>{
- const th='style="border:1px solid #777;background:#dde6ee;padding:4px 6px;font-weight:bold"',td='style="border:1px solid #777;padding:4px 6px;vertical-align:top"';
- const tbl=(list,title,n)=>!list.length?`<p>${esc(title)}: לא נמצאו תכניות.</p>`:`<p style="font-weight:bold">טבלה ${n}: ${esc(title)}</p><table style="border-collapse:collapse;width:100%;font-size:10pt" dir="rtl"><tr><th ${th}>מספר תכנית</th><th ${th}>שם</th><th ${th}>תאריך</th><th ${th}>סטטוס</th><th ${th}>ייעוד בחפיפה</th><th ${th}>יישוב</th></tr>`+
-  list.map(x=>`<tr><td ${td}>${esc(x.pl_number)}</td><td ${td}>${esc(x.pl_name)}</td><td ${td}>${esc(x.date)}</td><td ${td}>${esc(x.cat==='ok'?'מאושרת':x.stage)}</td><td ${td}>${esc(x.luOver)}</td><td ${td}>${esc(x.town)}</td></tr>`).join('')+'</table>';
- const nat=ordered(plans.filter(x=>x.nat)),ok=ordered(plans.filter(x=>x.cat==='ok'&&!x.nat)),pr=ordered(plans.filter(x=>x.cat==='proc'&&!x.nat));
- const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>נספח סטטוטורי</title>
-<style>body{font-family:Calibri,Arial;font-size:11pt;direction:rtl}h1{font-size:16pt}h2{font-size:13pt}</style></head><body dir="rtl">
-<h1>נספח סטטוטורי – ${esc(bndName)}</h1><p>רשימת התכניות החלות בתחום התכנית, כפי שנשלפה מאתר XPLAN של מנהל התכנון בתאריך ${fmtD(Date.now())}${+$('buf').value?` (כולל חיץ של ${+$('buf').value} מ')`:''}.</p>
-<h2>תכניות מתאר ארציות ומחוזיות</h2>${tbl(nat,'תכניות ארציות ומחוזיות בחפיפה לתכנית',1)}
-<h2>תכניות מקומיות ומפורטות מאושרות</h2>${tbl(ok,'תכניות מאושרות בחפיפה לתכנית',2)}
-<h2>תכניות בהליכי תכנון</h2>${tbl(pr,'תכניות בהליכי תכנון בחפיפה לתכנית',3)}
-<p style="font-size:9pt;color:#555">מקור: XPLAN, שכבת קווים כחולים ושכבת ייעודי קרקע. יש לאמת מול מבא"ת לפני הגשה.</p></body></html>`;
- dl(new Blob(['﻿'+html],{type:'application/msword'}),`נספח סטטוטורי - טבלאות - ${safe(bndName)} - ${stamp()}.doc`)};
-
 /* ---------- ArcGIS Pro package (Shapefiles in ITM + .lyrx symbology) ---------- */
 const PRJ='PROJCS["Israel_TM_Grid",GEOGCS["GCS_Israel",DATUM["D_Israel",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",219529.584],PARAMETER["False_Northing",626907.39],PARAMETER["Central_Meridian",35.20451694444445],PARAMETER["Scale_Factor",1.0000067],PARAMETER["Latitude_Of_Origin",31.73439361111111],UNIT["Meter",1.0]]';
 /* recs: {rings} (type 5, polygons), {rings: paths} (type 3, lines) or {pt} (type 1) */
@@ -122,18 +108,18 @@ $('pro').onclick=async()=>{
   addShp(dir,'boundary',[{rings:m.rings,p:{name:bndName}}],[F('NAME','C',254,p=>p.name)]);
   dir.file('boundary.lyrx',lyrx('גבול התכנית שלי','boundary',{type:'CIMSimpleRenderer',patch:'Default',symbol:polySym(null,[208,2,27],2.5)},0,'NAME'));
   /* oldest first, so newer approved plans are drawn on top */
-  shpSet(dir,[...m.items].reverse(),'');
+  shpSet(dir,mainOf(m).reverse(),'');
   if(m.parcels.length)addShp(dir,'parcels',m.parcels.map(f=>({rings:ringsForShp(f.geometry),p:f.properties})),[F('GUSH_NUM','N',10,a=>a.GUSH_NUM,0),F('PARCEL','N',10,a=>a.PARCEL,0),F('LEGAL_AREA','N',16,a=>a.LEGAL_AREA,2)]);
   if(m.gush.length)addShp(dir,'gush',m.gush.map(f=>({rings:ringsForShp(f.geometry),p:f.properties})),[F('GUSH_NUM','N',10,a=>a.GUSH_NUM,0)]);
-  m.items.forEach(o=>shpSet(dir.folder('כל תכנית בנפרד').folder(o.dir),[o],'_'+o.file));
+  m.items.forEach(o=>shpSet(dir.folder(dirOf(o)).folder(o.dir),[o],'_'+o.file));
   dir.file('plans_table.xlsx',XLSX.write(buildWB(plans.filter(isDetailed)),{type:'array',bookType:'xlsx'}));
   const N=packNotes(m);
   dir.file('קראו אותי.txt','\ufeff'+[`תכנית: ${bndName}`,`הופק: ${stamp()}`,'רשת ישראל החדשה (ITM, EPSG:2039), יחידות במטרים.','',
-   'בתיקייה הראשית, כל התכניות יחד:','- boundary: גבול התכנית שלכם',`- gvul: קווים כחולים של ${m.items.length} תכניות מפורטות, עם מצב, שלב, תאריכים וקישור למבא"ת`,`- plan: ${cnt(m,'cells')} תאי שטח של כל התכניות, עם קוד ושם ייעוד לפי מבא"ת`,'- entity_poly, entity_line, entity_point: תחומים, קווי בניין וסמלים. בשדה MAVAT_LYR שם השכבה לפי מבא"ת','- parcels, gush: חלקות וגושים באזור התכנית שלכם','- plans_table.xlsx: טבלת התכניות','','בתיקייה "כל תכנית בנפרד" יש אותן שכבות לכל תכנית בנפרד.','',
+   'בתיקייה הראשית, כל התכניות יחד:','- boundary: גבול התכנית שלכם',`- gvul: קווים כחולים של ${mainOf(m).length} תכניות מפורטות, עם מצב, שלב, תאריכים וקישור למבא"ת`,`- plan: ${cnt(m,'cells')} תאי שטח של כל התכניות, עם קוד ושם ייעוד לפי מבא"ת`,'- entity_poly, entity_line, entity_point: תחומים, קווי בניין וסמלים. בשדה MAVAT_LYR שם השכבה לפי מבא"ת','- parcels, gush: חלקות וגושים באזור התכנית שלכם','- plans_table.xlsx: טבלת התכניות','',`בתיקייה "${ONE_DIR}"${wideOf(m).length?` ובתיקייה "${WIDE_DIR}"`:''} יש אותן שכבות לכל תכנית בנפרד.`,'',
    'צבעים ב-ArcGIS Pro: גררו את ה-shp למפה, לחצן ימני על השכבה > Symbology > תפריט החלונית > Import symbology, ובחרו את קובץ ה-lyrx באותו שם.','בשכבת plan המשותפת תכניות חופפות זו לזו. סננו לפי PL_NUMBER או PL_CAT.',...N.lines].join('\r\n'));
   setStatus('אורז קובץ zip…');prog(95);
   dl(await zip.generateAsync({type:'blob',compression:'DEFLATE'}),`תכניות מפורטות SHP - ${safe(bndName)} - ${stamp()}.zip`);
-  setStatus(`חבילת ה-SHP מוכנה: ${m.items.length} תכניות מפורטות שלמות, ${cnt(m,'cells')} תאי שטח`+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
+  setStatus(`חבילת ה-SHP מוכנה: ${m.items.length} תכניות מפורטות שלמות${wideOf(m).length?` (${wideOf(m).length} מהן רוחביות, בתיקייה נפרדת)`:''}, ${cnt(m,'cells')} תאי שטח`+(m.miss.length?' · שימו לב: '+m.miss.join(', '):''));
  }catch(e){console.error(e);setStatus('שגיאה ביצירת החבילה: '+e.message,true)}
  prog(null);btn.disabled=false};
 

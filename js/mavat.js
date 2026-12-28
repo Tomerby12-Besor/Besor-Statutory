@@ -2,6 +2,8 @@
    Source: the Planning Administration's Mavat tables, layout of October 2026 (mavat_mavat_2026_layout.pdf on gov.il), and the
    Mavat guidelines (chapter 4.2): PGVUL1 = the plan's true boundary, PCELL + block CELLNO on SCELLNO = land cells, entity layers by name. */
 /* land use: s solid, t stripes, l thin lines, c crossing lines; colours; after | the colour of an inner frame */
+/* "by another approved plan" and "the plan does not apply here" */
+const WIDE_CODES=new Set([995,999]);
 const MAVAT_LU={10:'s ffdf7f',20:'s ffff00',60:'s ffbf00',100:'s ff7f00',140:'s ff7f00 |dd0000',145:'s ff7f00 |dd0000',
  150:'c ffdf7f dd3700',160:'s ffdf7f |7fff7f',170:'t ffdf7f 7fff7f',200:'s ff0aff',210:'s 929498',220:'s bf7fff',
  230:'s dd6ddd',240:'s f49ee1 |dd00dd',250:'s dd6ddd |bf7fff',260:'s dd6ddd |989898',280:'s 7f7fff',290:'t dedede 929498',

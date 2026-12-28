@@ -254,7 +254,6 @@ function sheetPdf(cv,[W,H]){const pdf=new window.jspdf.jsPDF({orientation:'lands
 const fileT=s=>safe(String(s).replace(/"/g,'״'));
 const shName_=key=>`${fileT(SHEETS().find(s=>s[0]===key)[1])} - ${safe($('shName').value||bndName||'תכנית')} - ${stamp()}`;
 let shKey='full',shPage=null,shBusy=false;
-const oldCover=()=>typeof OLD_COVER!=='undefined'&&OLD_COVER.find(({box:c})=>{const b=bndBox();return c[0]<=b[0]&&c[1]<=b[1]&&c[2]>=b[2]&&c[3]>=b[3]});
 const coverNote=key=>!['full','main','outline'].includes(key)?'':oldCover()?(oldCover().missing.length?` תכניות ישנות באזור שלא ניתן היה לקרוא, ואינן בתשריט: ${oldCover().missing.join(', ')}.`:''):' שימו לב: מאגר התכניות הישנות (שאינן ב-XPLAN) עוד לא הוכן לאזור הזה, ולכן ייתכן שחסרות תכניות בתשריט.';
 function shLock(on){shBusy=on;['shGo','shAll'].forEach(i=>$(i).disabled=on||!boundary);['shPdf','shPng'].forEach(i=>$(i).disabled=on||!shCanvas)}
 /* the approved and the proposed sheet share one form; each tab shows only its own choices */

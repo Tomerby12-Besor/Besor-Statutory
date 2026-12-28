@@ -65,6 +65,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .stat.on{outline:3px solid var(--brand)}
 .stat.ok b{color:var(--ok)}.stat.proc b{color:var(--proc)}.stat.rej b{color:var(--rej)}.stat.nat b{color:var(--nat)}
 #map{height:calc(100vh - 190px);min-height:540px;border-radius:12px;border:1px solid var(--line)}
+.lunote{flex:0 0 100%;contain:inline-size;order:2;font-size:13px;color:var(--mute)}.lunote.bad{color:#b00020;font-weight:700}.lunote button{min-height:0;padding:2px 10px;font-size:13px}
 .legend{background:#fff;padding:6px 10px;border-radius:6px;font:13px Assistant,Arial;direction:rtl;box-shadow:0 1px 4px #0003}
 .legend i{display:inline-block;width:14px;height:10px;margin-left:6px;vertical-align:middle}
 /* interactive plan legend */
@@ -209,7 +210,7 @@ document.getElementById('gate').onsubmit=async e=>{e.preventDefault();const i=do
   <section class="card" id="lgCard" hidden>
     <h2><span class="n">3</span>מקרא תכניות <span class="hint" id="lgCnt" style="margin:0 auto 0 0"></span></h2>
     <div class="hint" style="margin-top:0">מסמנים תכנית כדי לראות אותה במפה מול התכנית שלך. התכניות מסודרות מהגוברת ביותר: תכנית מאושרת מאוחרת גוברת על מוקדמת באותו תא שטח. בתכניות שבהליך, המתקדמת יותר מופיעה ראשונה.</div>
-    <div class="seg" role="group" aria-label="סינון המקרא"><button type="button" data-f="all" class="on">הכל</button><button type="button" data-f="ok">מאושרות</button><button type="button" data-f="proc">בתכנון</button></div>
+    <div class="seg" role="group" aria-label="סינון המקרא"><button type="button" data-f="all" class="on">הכל</button><button type="button" data-f="ok">מאושרות</button><button type="button" data-f="det">מפורטות מאושרות</button><button type="button" data-f="proc">בתכנון</button></div>
     <div class="qa"><button type="button" class="sec" id="lgAllOk">כל המאושרות בתחום</button><button type="button" class="sec" id="lgAllProc">כל שבתכנון בתחום</button><button type="button" class="sec" id="lgClear">נקה</button></div>
     <div id="lgList"></div>
   </section>
@@ -254,7 +255,7 @@ document.getElementById('gate').onsubmit=async e=>{e.preventDefault();const i=do
     <div id="cmpCard">
     <h2>התכנית שלי מול התכניות שסימנתי</h2>
     <div class="hint">מסמנים תכניות במקרא שבצד או מוסיפים כאן. לכל תכנית מקבלים את שטח החפיפה, את הייעודים שלה בתוך התכנית שלך ואת ההצלבה מול הייעודים שלך.</div>
-    <div class="row" style="flex-wrap:wrap;margin-top:10px"><select id="cSel" style="flex:3 1 260px"><option value="">קודם שולפים תכניות</option></select><button id="cGo" disabled style="flex:0 0 auto">הוסף</button><button class="sec" id="cAddOv" disabled style="flex:0 0 auto">הוסף את כל החופפות</button><button class="sec" id="cAll" disabled style="flex:0 0 auto">Excel מול כל התכניות</button><button class="sec" id="cBack" hidden style="flex:0 0 auto">נקה השוואה</button></div>
+    <div class="row" style="flex-wrap:wrap;margin-top:10px"><select id="cSel" style="flex:3 1 260px"><option value="">קודם שולפים תכניות</option></select><button id="cGo" disabled style="flex:0 0 auto">הוסף</button><button id="cDet" disabled style="flex:0 0 auto">הצג מפורטות מאושרות</button><button class="sec" id="cAddOv" disabled style="flex:0 0 auto">הוסף את כל החופפות</button><button class="sec" id="cAll" disabled style="flex:0 0 auto">Excel מול כל התכניות</button><button class="sec" id="cBack" hidden style="flex:0 0 auto">נקה השוואה</button></div>
     <div class="bar" id="cBar"><i></i></div>
     <div id="cStatus" class="hint" style="margin-top:6px"></div>
     <div id="cRes"></div>
@@ -331,7 +332,7 @@ document.getElementById('gate').onsubmit=async e=>{e.preventDefault();const i=do
     <h2>ייצוא</h2>
     <div class="row" style="flex-wrap:wrap;max-width:760px">
       <button class="sec exp" id="xlsx" disabled>Excel</button>
-      <button class="sec exp" id="doc" disabled>טבלאות לנספח (Word)</button>
+      <button class="sec exp" id="doc" disabled>טבלת התכניות החלות (Word)</button>
       <button class="sec exp" id="gj" disabled>GeoJSON</button>
       <button class="exp" id="pro" disabled style="flex-basis:100%">תכניות מפורטות למתכנן ב-SHP (ZIP, ל-ArcGIS)</button>
       <button class="exp" id="dwg" disabled style="flex-basis:100%">תכניות מפורטות למתכנן ב-DWG (ZIP)</button>
@@ -344,8 +345,8 @@ document.getElementById('gate').onsubmit=async e=>{e.preventDefault();const i=do
     </div>
     <div class="bar" id="exBar"><i></i></div>
     <div id="exStatus" role="status" style="margin:6px 0;font-weight:600">כדי לייצא: בחרו גבול תכנית ולחצו "שלוף תכניות".</div>
-    <div class="hint">הקבצים כוללים רק תכניות מפורטות, בלי תכניות ארציות ומחוזיות. כל תכנית מופיעה בשלמותה, עם הקו הכחול בדיוק המלא של XPLAN ועם ייעודי הקרקע, הקודים, השכבות והצבעים לפי מבא"ת. יש קובץ אחד עם כל התכניות יחד, ותיקייה נפרדת לכל תכנית. בקובץ "קראו אותי" יש בדיקת התאמה בין הקו הכחול לתאי השטח לכל תכנית.</div>
-    <div class="hint">הקבצים ברשת ישראל החדשה (ITM), במטרים. בקובץ המשותף לכל תכנית יש שכבות משלה, ותכניות שאינן מאושרות כבויות למעט הקו הכחול שלהן. קובץ ה-Word בנוי במבנה הנספחים הסטטוטוריים.</div>
+    <div class="hint">הקבצים כוללים רק תכניות מפורטות, בלי תכניות ארציות ומחוזיות. כל תכנית מופיעה בשלמותה, עם הקו הכחול בדיוק המלא של XPLAN ועם ייעודי הקרקע, הקודים, השכבות והצבעים לפי מבא"ת. יש קובץ אחד עם כל התכניות יחד, ותיקייה נפרדת לכל תכנית. תכניות רוחביות, שרוב שטחן "לפי תכנית מאושרת אחרת", נמצאות בתיקייה משלהן ולא בקובץ המשותף. בקובץ "קראו אותי" יש בדיקת התאמה בין הקו הכחול לתאי השטח לכל תכנית.</div>
+    <div class="hint">הקבצים ברשת ישראל החדשה (ITM), במטרים. בקובץ המשותף לכל תכנית יש שכבות משלה, ותכניות שאינן מאושרות כבויות למעט הקו הכחול שלהן. קובץ ה-Word הוא טבלת "תכניות החלות על השטח" לפי סעיף 2.7 בהוראות התכנית. פרטי ילקוט שלא נמצאו מסומנים בצהוב.</div>
     <h2 style="margin-top:16px">מקורות ומגבלות</h2>
     <div class="hint">• קווים כחולים וייעודי קרקע של תכניות מקוונות: XPLAN, מנהל התכנון.<br>• תמ"א / תמ"מ / תת"ל: מפות המפתח וקומפילציות של מנהל התכנון.<br>• גושים וחלקות: שכבת החלקות הארצית של המרכז למיפוי ישראל, כפי שמפורסמת ב-ArcGIS Online.<br>• <b>תכניות ישנות שאינן מקוונות לא קיימות בשירותי XPLAN</b>. הן נלקחות ממאגר שמוכן מראש מקובצי רמ"י, לאזורים שכבר הוכנו.</div>
   </div>
@@ -370,18 +371,19 @@ document.getElementById('gate').onsubmit=async e=>{e.preventDefault();const i=do
 </script>
 <script src="js/logo.js?v=9728bb2"></script>
 <script src="js/layer.js?v=9728bb2"></script>
-<script src="js/oldplans.js?v=20261235"></script>
-<script src="js/mavat.js?v=20261235"></script>
-<script src="js/app1.js?v=20261235"></script>
-<script src="js/app2.js?v=20261235"></script>
-<script src="js/app3.js?v=20261235"></script>
-<script src="js/app4.js?v=20261235"></script>
-<script src="js/app5.js?v=20261235"></script>
-<script src="js/app6.js?v=20261235"></script>
-<script src="js/app7.js?v=20261235"></script>
-<script src="js/app8.js?v=20261235"></script>
-<script src="js/app9.js?v=20261235"></script>
-<script src="js/app10.js?v=20261235"></script>
+<script src="js/mavat.js?v=20261236"></script>
+<script src="js/app1.js?v=20261236"></script>
+<script src="js/app2.js?v=20261236"></script>
+<script src="js/app3.js?v=20261236"></script>
+<script src="js/app4.js?v=20261236"></script>
+<script src="js/app5.js?v=20261236"></script>
+<script src="js/app6.js?v=20261236"></script>
+<script src="js/app7.js?v=20261236"></script>
+<script src="js/app8.js?v=20261236"></script>
+<script src="js/app9.js?v=20261236"></script>
+<script src="js/app10.js?v=20261236"></script>
+<script src="js/gazette.js?v=20261236"></script>
+<script src="js/app11.js?v=20261236"></script>
 
 </body>
 </html>

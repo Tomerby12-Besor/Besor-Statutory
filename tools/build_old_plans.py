@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
-"""Build js/oldplans.js: older approved plans that XPLAN does not hold, from the Israel Land Authority's public MMG packages.
+"""Build data/old/: older plans that XPLAN does not hold, around every drainage work of the authority,
+from the Israel Land Authority's public MMG packages.
 
-usage: python3 tools/build_old_plans.py XMIN,YMIN,XMAX,YMAX [more envelopes...]   (ITM metres)
-Existing entries in js/oldplans.js are kept; new areas are added. Needs curl and pyshp.
+usage: python3 tools/build_old_plans.py [CACHE_DIR]
+Works come from js/layer.js, and from CACHE_DIR/xplan_works.json for those that only XPLAN has. To make that file, open the
+tool in a browser and run in its console, for the services and conditions of loadMyWorks() in js/app2.js:
+  ags(service, {where, outFields: name, returnGeometry: true, outSR: 2039}) -> [[name, rings], ...]
+One file per plan plus index.json; the tool loads only what its boundary touches.
+Answers are cached in CACHE_DIR, so a stopped run continues where it was. Needs curl, pyshp and shapely.
 """
 import io, json, re, subprocess, sys, time, zipfile, pathlib
 from concurrent.futures import ThreadPoolExecutor
 import shapefile
+from shapely.geometry import Polygon, box as Box
+from shapely.ops import unary_union
 
-OUT = pathlib.Path(__file__).resolve().parent.parent / 'js' / 'oldplans.js'
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / 'data' / 'old'
+CACHE = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else '/tmp/old_plans')
+CELL, NEAR = 100, 150   # metres: grid of the covered strip, and how far from a work land blocks are searched
 RMI = 'https://apps.land.gov.il'
 GUSH = 'https://services8.arcgis.com/JcXY3lLZni6BK4El/arcgis/rest/services/%D7%A9%D7%9B%D7%91%D7%AA_%D7%92%D7%95%D7%A9%D7%99%D7%9D/FeatureServer/0/query'
 
@@ -19,12 +29,55 @@ def curl(*a, data=None, t=60):
         time.sleep(2 * (k + 1))
     raise RuntimeError(f'curl failed: {a[-1]}')
 
-def gushim(env):
-    out, off = set(), 0
-    while True:
-        j = json.loads(curl(GUSH, '-d', f'geometry={env}&geometryType=esriGeometryEnvelope&inSR=2039&where=1=1&outFields=GUSH_NUM&returnGeometry=false&f=json&resultOffset={off}'))
-        f = j.get('features', []); out |= {x['attributes']['GUSH_NUM'] for x in f}; off += len(f)
-        if not j.get('exceededTransferLimit') or not f: return out
+def works():
+    """name and ITM outline of every drainage work"""
+    L = json.loads((ROOT / 'js' / 'layer.js').read_text('utf-8').split('MN_LAYER=', 1)[1].rsplit(']', 1)[0] + ']')
+    out = [(r['n'], [g for p in r['r'] for g in p]) for r in L]
+    x = CACHE / 'xplan_works.json'
+    if x.exists(): out += [tuple(w) for w in json.loads(x.read_text('utf-8'))]
+    else: print('no xplan_works.json: only the works of js/layer.js')
+    return out
+
+def cached(name, fn):
+    f = CACHE / name
+    if f.exists(): return json.loads(f.read_text('utf-8'))
+    v = fn(); f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(v, ensure_ascii=False), 'utf-8'); return v
+
+def shape(rs): return unary_union([Polygon(r).buffer(0) for r in rs if len(r) > 3])
+
+def gushim(g):
+    """land blocks within NEAR metres of an outline, asked piece by piece along it"""
+    out = set(); x0, y0, x1, y1 = g.bounds; S = 3000; near = g.buffer(NEAR)
+    for i in range(int(x0 // S), int(x1 // S) + 1):
+        for j in range(int(y0 // S), int(y1 // S) + 1):
+            q = near.intersection(Box(i * S, j * S, (i + 1) * S, (j + 1) * S)).simplify(5)
+            for p in getattr(q, 'geoms', [q]):
+                if p.is_empty or p.geom_type != 'Polygon': continue
+                r = json.dumps({'rings': [[[round(x), round(y)] for x, y in p.exterior.coords]], 'spatialReference': {'wkid': 2039}})
+                j_ = json.loads(curl(GUSH, '--data-urlencode', 'geometry=' + r, '-d', 'geometryType=esriGeometryPolygon&inSR=2039&where=1=1&outFields=GUSH_NUM&returnGeometry=false&f=json'))
+                if 'features' not in j_: raise RuntimeError(str(j_)[:200])
+                out |= {x['attributes']['GUSH_NUM'] for x in j_['features']}
+    return sorted(out)
+
+def cells_of(g):
+    """grid cells a work touches, as {row: [first, last, first, last...]}"""
+    out = {}; x0, y0, x1, y1 = g.bounds
+    from shapely.prepared import prep
+    P = prep(g)
+    for j in range(int(y0 // CELL), int(y1 // CELL) + 1):
+        row = [i for i in range(int(x0 // CELL), int(x1 // CELL) + 1) if P.intersects(Box(i * CELL, j * CELL, (i + 1) * CELL, (j + 1) * CELL))]
+        run = []
+        for i in row:
+            if run and run[-1] == i - 1: run[-1] = i
+            else: run += [i, i]
+        if run: out[j] = run
+    return out
+
+def pack(r):
+    """decimetres, first point then differences"""
+    o, px, py = [], 0, 0
+    for x, y in r: a, b = round(x * 10), round(y * 10); o += [a - px, b - py]; px, py = a, b
+    return o
 
 def search(g):
     body = json.dumps(dict(planNumber='', gush=str(g), chelka='', statuses=[], planTypes=[], planTypesUsed=False))
@@ -76,31 +129,35 @@ def plan(p):
     date = f'{(1900 if int(d[3]) > 40 else 2000) + int(d[3])}-{d[2]}-{d[1]}' if d else ''
     return dict(id=p['planId'], num=p['planNumber'], name=(p['mahut'] or '').strip(), town=(p['cityText'] or '').strip(), st=p['status'], date=date, r=line, cells=cells)
 
-def main():
-    old, cover = {}, []
-    if OUT.exists():
-        t = OUT.read_text('utf-8'); old = {p['id']: p for p in json.loads(t.split('OLD_PLANS=', 1)[1].rstrip(';\n'))}
-        m = re.search(r'OLD_COVER=(.*?);\n', t); cover = json.loads(m[1]) if m else []
-    failed = []
-    gs = set().union(*(gushim(e) for e in sys.argv[1:]))
-    with ThreadPoolExecutor(3) as ex: found = {p['planId']: p for l in ex.map(search, sorted(gs)) for p in l}
-    # digital-era plans (NNN-NNNNNNN) and national / district plans come from XPLAN itself
-    todo = [p for i, p in found.items() if i not in old and not re.fullmatch(r'\d{3}-\d{7}', p['planNumber']) and not re.match(r'(תמ"?[אמ]|תת"?ל)', p['planNumber'])]
-    none = [p['planNumber'] for p in todo if not p['documentsSet'].get('mmg')]
-    todo = [p for p in todo if p['documentsSet'].get('mmg')]
-    print(f'{len(gs)} blocks, {len(found)} plans, {len(todo)} to download; without MMG: {none}')
-    def one(p):
-        try: return plan(p)
-        except Exception as e: failed.append(p['planNumber']); print('SKIP', p['planNumber'], e)
-    with ThreadPoolExecutor(3) as ex:
-        for r in ex.map(one, todo):
-            if r: old[r['id']] = r; save(old, cover); print(r['num'], r['st'], r['date'], len(r['cells']), 'lots', flush=True)
-    # an area counts as covered once every package was tried; the ones that could not be read are named in the tool
-    for e in sys.argv[1:]:
-        box = [float(v) for v in e.split(',')]; cover = [c for c in cover if c['box'] != box] + [dict(box=box, missing=failed + none)]
-    save(old, cover); print(OUT, OUT.stat().st_size // 1024, 'KB')
+DIGITAL = re.compile(r'\d{3}-\d{7}')
+NATIONAL = re.compile(r'(תמ"?[אמ]|תת"?ל)')
 
-def save(old, cover):
-    OUT.write_text('/* generated by tools/build_old_plans.py from the Israel Land Authority public MMG packages */\nconst OLD_COVER=' + json.dumps(cover, ensure_ascii=False) + ';\nconst OLD_PLANS=' + json.dumps(list(old.values()), ensure_ascii=False, separators=(',', ':')) + ';\n', 'utf-8')
+def main():
+    W = cached('works.json', works); print(len(W), 'works', flush=True)
+    G = [shape(r) for _, r in W]
+    with ThreadPoolExecutor(6) as ex: B = list(ex.map(lambda k: cached(f'gush/{k}.json', lambda: gushim(G[k])), range(len(W))))
+    gs = sorted({g for b in B for g in b}); print(len(gs), 'land blocks', flush=True)
+    with ThreadPoolExecutor(6) as ex: R = dict(zip(gs, ex.map(lambda g: cached(f'search/{g}.json', lambda: search(g)), gs)))
+    # digital-era plans (NNN-NNNNNNN) and national / district plans come from XPLAN itself
+    found = {p['planId']: p for l in R.values() for p in l if not DIGITAL.fullmatch(p['planNumber']) and not NATIONAL.match(p['planNumber'])}
+    todo = [p for p in found.values() if p['documentsSet'].get('mmg')]
+    print(f'{len(found)} older plans, {len(todo)} with an MMG package', flush=True)
+    def one(p):
+        try: return cached(f"plan/{p['planId']}.json", lambda: plan(p))
+        except Exception as e: print('SKIP', p['planNumber'], e, flush=True)
+    with ThreadPoolExecutor(6) as ex: P = {p['id']: p for p in ex.map(one, todo) if p}
+    OUT.mkdir(parents=True, exist_ok=True)
+    for f in OUT.glob('*.json'): f.unlink()
+    idx, S = [], {}
+    for i, p in P.items():
+        g = S[i] = shape(p['r']); b = [round(v) for v in g.bounds]
+        idx.append([i, p['num'], *b])
+        (OUT / f'{i}.json').write_text(json.dumps({**p, 'r': [pack(r) for r in p['r']], 'cells': [{**c, 'r': [pack(r) for r in c['r']]} for c in p['cells']]}, ensure_ascii=False, separators=(',', ':')), 'utf-8')
+    cover = []
+    for k, (n, _) in enumerate(W):
+        ids = {p['planId'] for g in B[k] for p in R[g]} & set(found)
+        cover.append(dict(n=n, c=cells_of(G[k]), miss=sorted(found[i]['planNumber'] for i in ids if i not in P)))
+    (OUT / 'index.json').write_text(json.dumps(dict(cell=CELL, plans=idx, cover=cover), ensure_ascii=False, separators=(',', ':')), 'utf-8')
+    print(len(P), 'plans,', sum(f.stat().st_size for f in OUT.glob('*.json')) // 1024, 'KB')
 
 if __name__ == '__main__': main()

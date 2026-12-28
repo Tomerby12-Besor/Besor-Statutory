@@ -116,12 +116,20 @@ function compareCalc(x,cells,mine){
 const PCOL=['#1f6fd1','#e07b00','#7a3fa0','#2a9d8f','#c2185b','#6d4c41','#00838f','#9e9d24','#5c6bc0','#ef6c00'];
 function fillCmpSelect(){
  const list=plans.filter(x=>x.ringsITM).sort((a,b)=>(b.ovPct||0)*(b.area||0)-(a.ovPct||0)*(a.area||0));
- $('cSel').innerHTML=list.length?'<option value="">הוסיפו תכנית להשוואה…</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x.pl_number)} – ${esc(x.pl_name)} (${esc(CATN[x.cat])})</option>`).join(''):'<option value="">אין תכניות להשוואה</option>';
+ const det=x=>isDetailed(x)&&x.cat==='ok',og=(t,l)=>l.length?`<optgroup label="${t}">`+l.map(x=>`<option value="${esc(x.id)}">${esc(x.pl_number)} – ${esc(x.pl_name)} (${esc(CATN[x.cat])})</option>`).join('')+'</optgroup>':'';$('cDet').disabled=!list.some(det);
+ $('cSel').innerHTML=list.length?'<option value="">הוסיפו תכנית להשוואה…</option>'+og('מפורטות מאושרות',list.filter(det))+og('כל השאר',list.filter(x=>!det(x))):'<option value="">אין תכניות להשוואה</option>';
  $('cGo').disabled=!list.length;$('cAll').disabled=!list.length;$('cAddOv').disabled=!list.length}
 function clearCmpUI(){cmpSet.clear();drawCmpAll(false);cmpLayer.clearLayers();if(!map.hasLayer(plansLayer))plansLayer.addTo(map);$('cRes').innerHTML='';$('cBack').hidden=true;$('cmpBadge').hidden=true}
 $('cGo').onclick=()=>{const v=$('cSel').value;if(v)addCmp([v])};
 $('cSel').onchange=()=>{const v=$('cSel').value;if(v)addCmp([v])};
 $('cAddOv').onclick=()=>addCmp(plans.filter(x=>x.ringsITM&&x.src!=='index'&&(x.ovPct||0)>0.01).map(x=>x.id));
+/* only the approved detailed plans; the ones that merely say "by another approved plan" here are left out, and named */
+$('cDet').onclick=async()=>{const b=$('cDet'),det=plans.filter(x=>isDetailed(x)&&x.cat==='ok'&&x.ringsITM);if(!det.length)return;b.disabled=true;
+ try{const cells=await getAreaCells(),by={};cells.forEach(c=>(by[c.pl]=by[c.pl]||[]).push(c));
+  const wide=det.filter(x=>by[x.pl_number]&&by[x.pl_number].every(c=>WIDE_CODES.has(+c.code))),pick=det.filter(x=>!wide.includes(x));
+  clearCmpUI();await addCmp((pick.length?pick:det).map(x=>x.id));
+  if(cmpSet.size)cSet(`מוצגות ${cmpSet.size} תכניות מפורטות מאושרות`+(pick.length&&wide.length?`. לא סומנו תכניות רוחביות, שבתחום הזה מפנות לייעוד לפי תכנית אחרת: ${wide.map(x=>x.pl_number).join(', ')}. אפשר להוסיף אותן מהרשימה.`:''))
+ }catch(e){console.error(e);cSet(e.message||String(e),true)}cProg(null);b.disabled=false};
 $('cBack').onclick=()=>{clearCmpUI();render();if(bndLayer.getLayers().length)map.fitBounds(bndLayer.getBounds(),{padding:[30,30]})};
 function compareById(id){if(cmpSet.has(id))removeCmp(id);else addCmp([id])}
 async function addCmp(ids){
