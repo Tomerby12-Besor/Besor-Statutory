@@ -76,7 +76,7 @@ map.on('overlayadd overlayremove',e=>{if(e.layer===LU&&!focusOn)$('luOn').checke
 map.on('click',async e=>{
  const c=toITM([e.latlng.lng,e.latlng.lat]);const pt=turf.point([e.latlng.lng,e.latlng.lat]);
  const here=plans.filter(x=>x.geo&&(()=>{try{return turf.booleanPointInPolygon(pt,{type:'Feature',geometry:x.geo,properties:{}})}catch(_){return false}})());
- const pop=L.popup({maxWidth:360}).setLatLng(e.latlng).setContent('<div dir="rtl" class="pp">טוען…</div>').openOn(map);
+ const pop=L.popup({maxWidth:360}).setLatLng(e.latlng).setContent(`<div dir="rtl" class="pp">${auHere(toITM([e.latlng.lng,e.latlng.lat]))}טוען…</div>`).openOn(map);
  let luHtml='';
  try{const j=await ags(4,{geometry:c.join(','),geometryType:'esriGeometryPoint',inSR:2039,spatialRel:'esriSpatialRelIntersects',where:'1=1',outFields:'pl_number,mavat_name,mavat_code,station_desc,last_update_date',returnGeometry:false});
   /* order by precedence: approved first, later approval first; cells that only defer to another plan (995/999) never prevail */
@@ -87,7 +87,7 @@ map.on('click',async e=>{
   luHtml=rows.length?(win?`<b>הייעוד החל כאן:</b> <span class="win">${esc(win.mavat_name)}</span> <span class="hint">לפי <span class="ltr">${esc(win.pl_number)}</span>, התכנית המאושרת המאוחרת בנקודה</span>`:'<b>אין ייעוד מאושר מקוון בנקודה</b>')+
    '<div class="hint" style="margin-top:6px">כל הייעודים בנקודה, מהגובר לנגבר:</div><ul>'+rows.map(a=>`<li${a===win?' style="font-weight:700"':''}>${esc(a.mavat_name)} <span class="hint">— <span class="ltr">${esc(a.pl_number)}</span> (${esc(a.station_desc)})</span></li>`).join('')+'</ul>':'<div class="hint">אין ייעוד קרקע מקוון בנקודה זו. ייתכן שחלה כאן תכנית ישנה שאינה מקוונת.</div>'}catch(err){luHtml='<div class="hint">לא ניתן לשלוף ייעודי קרקע</div>'}
  const plHtml=here.length?'<b>תכניות בתחום בנקודה</b><ul>'+here.sort((a,b)=>(a.strength??1e9)-(b.strength??1e9)).map(x=>`<li><a href="#" data-sel="${esc(x.id)}">${esc(x.pl_number)}</a> ${esc(x.pl_name)} <span class="tag ${x.cat}">${esc(CATN[x.cat])}</span>${x.ringsITM?` <a href="#" data-cmp="${esc(x.id)}">השווה</a>`:''}</li>`).join('')+'</ul>':'';
- pop.setContent(`<div dir="rtl" class="pp">${plHtml}${luHtml}<div class="hint">ITM: ${Math.round(c[0])}, ${Math.round(c[1])} · <a href="https://www.govmap.gov.il/?c=${Math.round(c[0])},${Math.round(c[1])}&z=8" target="_blank" rel="noopener">פתח ב-GovMap</a></div></div>`);
+ pop.setContent(`<div dir="rtl" class="pp">${auHere(c)}${plHtml}${luHtml}<div class="hint">ITM: ${Math.round(c[0])}, ${Math.round(c[1])} · <a href="https://www.govmap.gov.il/?c=${Math.round(c[0])},${Math.round(c[1])}&z=8" target="_blank" rel="noopener">פתח ב-GovMap</a></div></div>`);
  setTimeout(()=>{document.querySelectorAll('.pp [data-sel]').forEach(a=>a.onclick=ev=>{ev.preventDefault();select(a.dataset.sel,false)});document.querySelectorAll('.pp [data-cmp]').forEach(a=>a.onclick=ev=>{ev.preventDefault();map.closePopup();addCmp([a.dataset.cmp])})},0)});
 map.addControl(new L.Control.Draw({draw:{polyline:false,circle:false,marker:false,circlemarker:false,rectangle:true,polygon:{allowIntersection:false}},edit:{featureGroup:drawn,edit:false,remove:false}}));
 map.on(L.Draw.Event.CREATED,e=>{drawn.clearLayers();setBoundary({type:'FeatureCollection',features:[e.layer.toGeoJSON()]},'פוליגון שצויר')});
@@ -140,7 +140,7 @@ function setBoundary(gj,name){
  map.fitBounds(bndLayer.getBounds(),{padding:[30,30]});
  const a=turf.area(fc)/1000;
  $('bndInfo').textContent=`✓ ${name||'גבול'} · ${fc.features.length} פוליגונים · ${a.toLocaleString('he-IL',{maximumFractionDigits:0})} דונם`;
- $('go').disabled=false;setStatus('');eState();if(typeof shReady!=='undefined'&&shReady)shInit()}
+ $('go').disabled=false;setStatus('');eState();if(typeof shReady!=='undefined'&&shReady)shInit();if(typeof auCheck==='function')auCheck()}
 const signedCW=r=>{let s=0;for(let i=0;i<r.length-1;i++)s+=(r[i+1][0]-r[i][0])*(r[i+1][1]+r[i][1]);return s>0};
 function dp(pts,tol){if(pts.length<5||tol<=0)return pts;const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
  while(st.length){const[a,b]=st.pop();let mx=0,ix=-1;const[x1,y1]=pts[a],[x2,y2]=pts[b];const dx=x2-x1,dy=y2-y1,L2=dx*dx+dy*dy||1e-9;
@@ -154,15 +154,27 @@ function geomParam(){
  throw new Error('הגבול מורכב מדי לשליפה מקובץ מקומי. נסו פוליגון פשוט יותר.')}
 
 /* ---------- file readers ---------- */
+/* Shapefiles in the Israeli grid are read as they are and converted by toWGS: the .prj has no datum shift in it, and letting
+   the reader use it puts everything about 77 m off. Any other coordinate system is still converted by its .prj. */
+const prjITM=t=>/Israel[_ ](TM|1993)|Israeli[_ ]TM|"2039"|,2039\]/i.test(t||'');
+async function readShpSet(s){const prj=s.prj?await s.prj():undefined,geoms=shp.parseShp(await s.shp(),prj&&!prjITM(prj)?prj:undefined);
+ return s.dbf?shp.combine([geoms,shp.parseDbf(await s.dbf(),s.cpg?await s.cpg():undefined)]):{type:'FeatureCollection',features:geoms.map(g=>({type:'Feature',properties:{},geometry:g}))}}
+const shpSets=(list,bin,txt)=>{const by={};list.forEach(([path,o])=>{const m=path.match(/^(.*)\.(shp|dbf|prj|cpg)$/i);if(m&&!/__MACOSX/.test(path))(by[m[1]]=by[m[1]]||{})[m[2].toLowerCase()]=o});
+ return Object.entries(by).filter(([,x])=>x.shp).map(([k,x])=>({name:k.split('/').pop(),mod:+(x.shp.lastModified||x.shp.date||0),shp:()=>bin(x.shp),dbf:x.dbf&&(()=>bin(x.dbf)),prj:x.prj&&(()=>txt(x.prj)),cpg:x.cpg&&(()=>txt(x.cpg))}))};
+const shpSetsOfFiles=files=>shpSets([...files].map(f=>[f.name,f]),f=>f.arrayBuffer(),f=>f.text());
+async function shpSetsOfZip(buf){const z=await JSZip.loadAsync(buf);return shpSets(Object.entries(z.files),f=>f.async('arraybuffer'),f=>f.async('string'))}
 async function parseGeoFiles(files){
  files=[...files];if(!files.length)throw new Error('לא נבחר קובץ');
  const by=ext=>files.find(f=>f.name.toLowerCase().endsWith(ext));
  const nm=files[0].name.replace(/\.[^.]+$/,'');
- if(by('.zip')){const r=await shp(await by('.zip').arrayBuffer());const kk=Array.isArray(r)&&r.find(x=>/kavim[ _]kchulim/i.test(x.fileName||''));/* ILA package: only the blue line is the boundary */
-  return {fc:kk||(Array.isArray(r)?{type:'FeatureCollection',features:r.flatMap(x=>x.features)}:r),name:nm}}
- if(by('.shp')){const prj=by('.prj')?await by('.prj').text():undefined;const geoms=shp.parseShp(await by('.shp').arrayBuffer(),prj);
-  const fc=by('.dbf')?shp.combine([geoms,shp.parseDbf(await by('.dbf').arrayBuffer(),by('.cpg')?await by('.cpg').text():undefined)]):{type:'FeatureCollection',features:geoms.map(g=>({type:'Feature',properties:{},geometry:g}))};
-  return {fc,name:nm}}
+ if(by('.zip')){const buf=await by('.zip').arrayBuffer(),sets=await shpSetsOfZip(buf);
+  if(!sets.length){const r=await shp(buf);return {fc:Array.isArray(r)?{type:'FeatureCollection',features:r.flatMap(x=>x.features)}:r,name:nm}}
+  const one=sets.find(x=>/kavim[ _]kchulim/i.test(x.name));/* ILA package: only the blue line is the boundary */
+  const r=[];for(const x of one?[one]:sets){const fc=await readShpSet(x);
+   /* layers in different coordinate systems cannot be mixed: bring each to WGS84 */
+   if(sets.length>1&&isProjected(fc))turf.coordEach(fc,c=>{const w=toWGS(c);c[0]=w[0];c[1]=w[1]});r.push(fc)}
+  return {fc:{type:'FeatureCollection',features:r.flatMap(x=>x.features)},name:nm}}
+ if(by('.shp'))return {fc:await readShpSet(shpSetsOfFiles(files)[0]),name:nm};
  if(by('.kmz')){const z=await JSZip.loadAsync(await by('.kmz').arrayBuffer());const k=Object.keys(z.files).find(n=>n.toLowerCase().endsWith('.kml'));
   return {fc:toGeoJSON.kml(new DOMParser().parseFromString(await z.file(k).async('string'),'text/xml')),name:nm}}
  if(by('.kml'))return {fc:toGeoJSON.kml(new DOMParser().parseFromString(await by('.kml').text(),'text/xml')),name:nm};

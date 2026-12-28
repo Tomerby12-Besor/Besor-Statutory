@@ -109,6 +109,9 @@ a{color:var(--brand-d)}
 .mapbar .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
 .mapbar label{display:flex;align-items:center;gap:4px;margin:0;font-weight:600;cursor:pointer}
 .mapbar input[type=range]{width:80px}
+.mapbar .auctl{display:contents}.mapbar select{width:auto;min-height:30px;padding:2px 6px}
+#auRes:not(:empty){margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}#auStatus.err,#auRes .err{color:#b00020}
+.stream-lbl span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:700 13px Assistant,Arial;color:#0b3fa8;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 .sugwrap{position:relative}
 .sug{position:absolute;top:100%;right:0;left:0;min-width:340px;margin-top:4px;background:#fff;border:1px solid var(--brand);border-radius:10px;box-shadow:0 6px 18px #0003;z-index:1500;max-height:340px;overflow:auto}
 .sughead{position:sticky;top:0;background:var(--brand-d);color:#fff;display:flex;align-items:center;gap:10px;padding:8px 12px;z-index:1}
@@ -193,6 +196,15 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
     <div class="seg" role="group" aria-label="סינון המקרא"><button type="button" data-f="all" class="on">הכל</button><button type="button" data-f="ok">מאושרות</button><button type="button" data-f="proc">בתכנון</button></div>
     <div class="qa"><button type="button" class="sec" id="lgAllOk">כל המאושרות בתחום</button><button type="button" class="sec" id="lgAllProc">כל שבתכנון בתחום</button><button type="button" class="sec" id="lgClear">נקה</button></div>
     <div id="lgList"></div>
+  </section>
+  <section class="card" id="auCard">
+    <h2>פשט הצפה ונחלים</h2>
+    <div class="hint" style="margin-top:0">טוענים פעם אחת מהמחשב, והשכבות נשמרות בדפדפן הזה בלבד. הן לא עולות לאתר. פשט הצפה: <span class="ltr">FP1</span> (אפשר גם <span class="ltr">FP2, FP5, FP10, FP20</span>). נחלים: <span class="ltr">Rivers</span>. לכל שכבה בוחרים יחד את קובצי ה-<span class="ltr">shp, dbf, prj, cpg</span>, או קובץ ZIP.</div>
+    <input type="file" id="auFile" multiple hidden accept=".zip,.shp,.dbf,.prj,.cpg,.shx">
+    <div class="row" style="margin-top:8px"><button type="button" id="auBtn">טען קבצים</button><button type="button" class="sec" id="auClear" hidden>הסר</button></div>
+    <div id="auStatus" class="hint" aria-live="polite"></div>
+    <div id="auList"></div>
+    <div id="auRes" aria-live="polite"></div>
   </section>
 </aside>
 <section>
@@ -346,16 +358,17 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
 </script>
 <script src="js/logo.js?v=9728bb2"></script>
 <script src="js/layer.js?v=9728bb2"></script>
-<script src="js/oldplans.js?v=20261230"></script>
-<script src="js/app1.js?v=20261230"></script>
-<script src="js/app2.js?v=20261230"></script>
-<script src="js/app3.js?v=20261230"></script>
-<script src="js/app4.js?v=20261230"></script>
-<script src="js/app5.js?v=20261230"></script>
-<script src="js/app6.js?v=20261230"></script>
-<script src="js/app7.js?v=20261230"></script>
-<script src="js/app8.js?v=20261230"></script>
-<script src="js/app9.js?v=20261230"></script>
+<script src="js/oldplans.js?v=20261231"></script>
+<script src="js/app1.js?v=20261231"></script>
+<script src="js/app2.js?v=20261231"></script>
+<script src="js/app3.js?v=20261231"></script>
+<script src="js/app4.js?v=20261231"></script>
+<script src="js/app5.js?v=20261231"></script>
+<script src="js/app6.js?v=20261231"></script>
+<script src="js/app7.js?v=20261231"></script>
+<script src="js/app8.js?v=20261231"></script>
+<script src="js/app9.js?v=20261231"></script>
+<script src="js/app10.js?v=20261231"></script>
 
 </body>
 </html>
