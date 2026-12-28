@@ -137,7 +137,16 @@ def main():
     G = [shape(r) for _, r in W]
     with ThreadPoolExecutor(6) as ex: B = list(ex.map(lambda k: cached(f'gush/{k}.json', lambda: gushim(G[k])), range(len(W))))
     gs = sorted({g for b in B for g in b}); print(len(gs), 'land blocks', flush=True)
-    with ThreadPoolExecutor(6) as ex: R = dict(zip(gs, ex.map(lambda g: cached(f'search/{g}.json', lambda: search(g)), gs)))
+    def find(g):
+        try: return cached(f'search/{g}.json', lambda: search(g))
+        except Exception as e: print('BLOCK', g, str(e)[:80], flush=True)
+    R = {}
+    for n in (6, 3, 2):   # the server drops requests under load: ask again, more slowly
+        left = [g for g in gs if R.get(g) is None]
+        with ThreadPoolExecutor(n) as ex: R.update(zip(left, ex.map(find, left)))
+        time.sleep(5 if left else 0)
+    lost = [g for g in gs if R[g] is None]
+    if lost: sys.exit(f'{len(lost)} land blocks were not answered, run again: {lost}')
     # digital-era plans (NNN-NNNNNNN) and national / district plans come from XPLAN itself
     found = {p['planId']: p for l in R.values() for p in l if not DIGITAL.fullmatch(p['planNumber']) and not NATIONAL.match(p['planNumber'])}
     todo = [p for p in found.values() if p['documentsSet'].get('mmg')]
