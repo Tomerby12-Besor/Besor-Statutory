@@ -14,7 +14,7 @@ const oldUnpack=a=>{const o=[];let x=0,y=0;for(let i=0;i<a.length;i+=2){x+=a[i];
 function oldAdd(p){p.r=p.r.map(oldUnpack);p.cells.forEach(c=>c.r=c.r.map(oldUnpack));let b=[1e12,1e12,-1e12,-1e12];p.r.forEach(r=>r.forEach(([x,y])=>{b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)]}));
  OLD.push((p=>{return {...p,b,outline:/מי?תאר|הקמת יי?שוב/.test(p.name),cat:/לתוקף|אושר|מאושר/.test(p.st)?'ok':/בוטל|נדח|נגנז/.test(p.st)?'rej':'proc'}})(p))}
 /* data/old/index.json lists every plan with its box; a plan's own file is fetched once, when a boundary comes near it */
-const OLD_BASE=window.OLD_BASE||'data/old/',OLD_V='?v=20261236',oldGot=new Set();let OLD_IX=null,oldFail=[];
+const OLD_BASE=window.OLD_BASE||'data/old/',OLD_V='?v=20261237',oldGot=new Set();let OLD_IX=null,oldFail=[];
 async function oldLoad(){oldFail=[];const get=async u=>{for(let k=0;;k++)try{const r=await fetch(OLD_BASE+u+OLD_V);if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){if(k>1)throw e;await new Promise(r=>setTimeout(r,800*(k+1)))}};
  try{OLD_IX=OLD_IX||await get('index.json')}catch(e){console.warn('old plans',e);return}
  const b=bndBox(),pad=1500+Math.max(0,+$('buf').value||0),q=[b[0]-pad,b[1]-pad,b[2]+pad,b[3]+pad],todo=OLD_IX.plans.filter(p=>!oldGot.has(p[0])&&boxHit(p.slice(2),q));

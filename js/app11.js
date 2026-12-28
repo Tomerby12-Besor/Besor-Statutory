@@ -14,7 +14,7 @@ function gazetteOf(num,own){const p=String(num).replace(/["'״׳\s]/g,'').split(
 const dmy=ms=>{const d=new Date(ms);return [d.getUTCDate(),d.getUTCMonth()+1].map(n=>String(n).padStart(2,'0')).join('/')+'/'+d.getUTCFullYear()};
 function statRows(){
  const over=x=>x.ovPct==null||!x.geo||x.ovPct/100*turf.area(x.geo)>=1,main=[],check=[],near=[],proc=[],seen=new Set();
- const mk=(x,num,name,o={})=>{const own=x&&x.dateSort&&x.src!=='nikuz'?dmy(x.dateSort):'',g=gazetteOf(o.key||num,own),date=g?g[2]:own||(x&&/^\d\d\.\d\d\.\d{4}$/.test(x.date)?x.date.replace(/\./g,'/'):'');
+ const mk=(x,num,name,o={})=>{const own=x&&x.dateSort&&x.src!=='nikuz'?dmy(x.dateSort):'',g=x&&x.src==='nikuz'?GAZ_WORKS[x.pl_name.replace(/^מפעל ניקוז: /,'').trim()+'|'+(x.dateSort?new Date(x.dateSort).getUTCFullYear():'')]:gazetteOf(o.key||num,own),date=g?g[2]:own||(x&&/^\d\d\.\d\d\.\d{4}$/.test(x.date)?x.date.replace(/\./g,'/'):'');
   return {num,name,ref:o.nat?num:'תכנית '+num,yp:g?g[0]:'',page:g?g[1]:'',date,sort:o.nat?0:x.dateSort||0,clash:g&&own&&own!==g[2]?own:'',by:g?g[3]:''}};
  const nat=plans.filter(x=>x.nat).map(x=>({x,k:natKey(x)})),new35=nat.some(o=>o.k==='תמא/35/1');
  const N=[mk(null,natLabel('תמא/1'),NAT_NAME['תמא/1'],{nat:1,key:'תמא/1'})],M=[];seen.add('תמא/1');

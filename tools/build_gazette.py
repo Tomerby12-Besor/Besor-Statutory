@@ -72,7 +72,7 @@ def printed(ps):
 def approval(before):
     """1 approval, -1 deposit or preparation, 0 cannot tell: the nearest such word above the number decides"""
     if re.search(r'(כפיפות|שינוי) ל\S*( מ\S*)*[ :]*$', before) and not re.search(r'(אישור|לאשר|אושר).{0,45}$', before): return -1   # named only as related to another plan
-    w = re.findall(r'(אישור|אושר|לאשר)|(הפקד|הכנת|לדחות|דחיי?ת|ביטול)', before[-170:])
+    w = re.findall(r'(אישור|אי?שר[הו]|אישרתי|אושר|לאשר)|(הפקד|הכנת|לדחות|דחיי?ת|ביטול)', before[-170:])
     return 0 if not w else 1 if w[-1][0] else -1
 
 def look(num, ps):

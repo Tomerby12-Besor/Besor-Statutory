@@ -1,7 +1,7 @@
 /* ================= planner package: every drawing as a real DWG =================
    The drawings are built as DXF text (js/app7.js) and converted in the browser by acad-ts (MIT, js/vendor). */
 let acadLib=null;
-const loadAcad=()=>acadLib||(acadLib=import(window.ACAD_URL||new URL('js/vendor/acad-ts.min.js?v=20261236',document.baseURI).href).catch(e=>{acadLib=null;throw new Error('רכיב ה-DWG לא נטען')}));
+const loadAcad=()=>acadLib||(acadLib=import(window.ACAD_URL||new URL('js/vendor/acad-ts.min.js?v=20261237',document.baseURI).href).catch(e=>{acadLib=null;throw new Error('רכיב ה-DWG לא נטען')}));
 /* Mavat asks for the AutoCAD 2004 format; drawings with Hebrew layers are saved as 2018 */
 async function toDWG({d,bb,mm},ver='AC1032'){const A=await loadAcad(),doc=new A.DxfReader(new TextEncoder().encode(d.toString(bb,true,mm))).read(),off=new Set(d.off);
  /* layers are written "on" and switched off here: a negative colour in the DXF would be misread */
