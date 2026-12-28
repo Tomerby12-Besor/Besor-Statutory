@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script>
+/* A simple entry code. It keeps casual visitors out and is NOT security: the repository and the data files are public.
+   To change the code, replace the hash: printf %s "new code" | sha256sum (small letters; everybody is asked again). */
+const GATE='d5c5b50789d058ad817199a71a99f539b65b4fde44a7198a890dd7930128199c';try{if(localStorage.gate===GATE)document.documentElement.classList.add('open')}catch(e){}
+</script>
 <title>תכניות XPLAN ותשריט מצב מאושר</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -15,6 +21,10 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Assistant,Arial,sans-serif}
+html:not(.open) body>:not(#gate){visibility:hidden!important}html:not(.open){overflow:hidden}html.open #gate{display:none}
+#gate{position:fixed;inset:0;z-index:99999;background:var(--bg);display:grid;place-items:center;padding:16px}
+#gate>div{background:#fff;border:1px solid var(--line);border-top:4px solid var(--orange);border-radius:12px;padding:24px;width:min(340px,100%);display:grid;gap:10px}
+#gate img{height:64px;justify-self:center}#gate label{font-weight:700}#gate input{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:7px;width:100%}#gateMsg{color:#b00020;min-height:1.5em}
 header.top{background:#fff;padding:10px 20px;display:flex;align-items:center;gap:16px;border-bottom:4px solid var(--orange);box-shadow:0 2px 0 var(--cyan)}
 header.top img{height:58px;width:auto}
 header.top h1{margin:0;font-size:22px;font-weight:800;color:var(--brand-d);line-height:1.15}
@@ -163,6 +173,12 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
 </head>
 <body>
 <noscript><div role="alert" style="background:#b00020;color:#fff;padding:12px 18px;font-weight:700;text-align:center">החלון הזה מציג את הקובץ בלי להפעיל אותו, ולכן שום דבר לא ייטען. הורידו את הקובץ למחשב ופתחו אותו ב-Chrome או ב-Edge.</div></noscript>
+<form id="gate"><div><img alt="רשות ניקוז ונחלים שקמה בשור" src="" data-logo="1"><label for="gateIn">קוד כניסה</label><input type="password" id="gateIn" autocomplete="current-password" autofocus dir="ltr"><button>כניסה</button><div id="gateMsg" role="alert"></div></div></form>
+<script>
+document.getElementById('gate').onsubmit=async e=>{e.preventDefault();const i=document.getElementById('gateIn'),m=document.getElementById('gateMsg');
+ const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(i.value.trim().toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');
+ if(h===GATE){try{localStorage.gate=h}catch(_){}document.documentElement.classList.add('open')}else{m.textContent='הקוד שגוי';i.select()}};
+</script>
 <header class="top"><img alt="רשות ניקוז ונחלים שקמה בשור" src="" data-logo="1"><div><h1>תכניות XPLAN, השוואה ותשריט מצב מאושר</h1><div class="sub">רשות ניקוז ונחלים שקמה בשור · מחלקת תכנון</div></div><span class="sp"></span></header>
 <main class="app">
 <aside class="side">
@@ -199,11 +215,7 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
   </section>
   <section class="card" id="auCard">
     <h2>פשט הצפה ונחלים</h2>
-    <div class="hint" style="margin-top:0">טוענים פעם אחת מהמחשב, והשכבות נשמרות בדפדפן הזה בלבד. הן לא עולות לאתר. פשט הצפה: <span class="ltr">FP1</span> (אפשר גם <span class="ltr">FP2, FP5, FP10, FP20</span>). נחלים: <span class="ltr">Rivers</span>. לכל שכבה בוחרים יחד את קובצי ה-<span class="ltr">shp, dbf, prj, cpg</span>, או קובץ ZIP.</div>
-    <input type="file" id="auFile" multiple hidden accept=".zip,.shp,.dbf,.prj,.cpg,.shx">
-    <div class="row" style="margin-top:8px"><button type="button" id="auBtn">טען קבצים</button><button type="button" class="sec" id="auClear" hidden>הסר</button></div>
     <div id="auStatus" class="hint" aria-live="polite"></div>
-    <div id="auList"></div>
     <div id="auRes" aria-live="polite"></div>
   </section>
 </aside>
