@@ -7,7 +7,7 @@
 <script>
 /* A simple entry code. It keeps casual visitors out and is NOT security: the repository and the data files are public.
    To change the code, replace the hash: printf %s "new code" | sha256sum (small letters; everybody is asked again). */
-const GATE='d5c5b50789d058ad817199a71a99f539b65b4fde44a7198a890dd7930128199c';try{if(localStorage.gate===GATE)document.documentElement.classList.add('open')}catch(e){}
+const GATE='2315bd64e75a346541681575e5b227059bc726907f5a5b893505b648a3062e77';try{if(localStorage.gate===GATE)document.documentElement.classList.add('open')}catch(e){}
 </script>
 <title>תכניות XPLAN ותשריט מצב מאושר</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -173,7 +173,7 @@ td select{font:inherit;font-size:13px;padding:3px;border:1px solid var(--line);b
 </head>
 <body>
 <noscript><div role="alert" style="background:#b00020;color:#fff;padding:12px 18px;font-weight:700;text-align:center">החלון הזה מציג את הקובץ בלי להפעיל אותו, ולכן שום דבר לא ייטען. הורידו את הקובץ למחשב ופתחו אותו ב-Chrome או ב-Edge.</div></noscript>
-<form id="gate"><div><img alt="רשות ניקוז ונחלים שקמה בשור" src="" data-logo="1"><label for="gateIn">קוד כניסה</label><input type="password" id="gateIn" autocomplete="current-password" autofocus dir="ltr"><button>כניסה</button><div id="gateMsg" role="alert"></div></div></form>
+<form id="gate"><div><img alt="רשות ניקוז ונחלים שקמה בשור" src="" data-logo="1"><label for="gateIn">קוד כניסה</label><input type="password" id="gateIn" inputmode="numeric" autocomplete="current-password" autofocus dir="ltr"><button>כניסה</button><div id="gateMsg" role="alert"></div></div></form>
 <script>
 document.getElementById('gate').onsubmit=async e=>{e.preventDefault();const i=document.getElementById('gateIn'),m=document.getElementById('gateMsg');
  const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(i.value.trim().toLowerCase())))].map(b=>b.toString(16).padStart(2,'0')).join('');
